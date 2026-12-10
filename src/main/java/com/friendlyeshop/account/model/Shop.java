@@ -1,6 +1,7 @@
 package com.friendlyeshop.account.model;
 
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
+import com.friendlyeshop.account.model.dto.in.ShopThemeDetails;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -16,7 +17,17 @@ import lombok.Getter;
 public class Shop {
     public static final int NAME_MAX_LENGTH = 80;
 
-    public static final int DESCRIPTION_MAX_LENGTH = 1000;
+    public static final String HEX_COLOR_PATTERN = "^#[0-9a-fA-F]{6}$";
+
+    public static final String DEFAULT_HEADER_BACKGROUND = "#f8f6f3";
+
+    public static final String DEFAULT_HEADER_BORDER = "#3f3a35";
+
+    public static final String DEFAULT_PRIMARY = "#5b544e";
+
+    public static final String DEFAULT_ACCENT = "#bd7228";
+
+    public static final String DEFAULT_COMPONENT_BORDER = "#d9d3cd";
 
     @Id
     private UUID id;
@@ -27,8 +38,26 @@ public class Shop {
     @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String name;
 
-    @Column(length = DESCRIPTION_MAX_LENGTH)
+    @Column(columnDefinition = "TEXT")
     private String description;
+
+    @Column(name = "header_background", length = 7)
+    private String headerBackground;
+
+    @Column(name = "header_border", length = 7)
+    private String headerBorder;
+
+    @Column(name = "primary_color", length = 7)
+    private String primaryColor;
+
+    @Column(name = "accent_color", length = 7)
+    private String accentColor;
+
+    @Column(name = "component_border", length = 7)
+    private String componentBorder;
+
+    @Column(name = "logo_object_key", length = 255)
+    private String logoObjectKey;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -46,6 +75,7 @@ public class Shop {
         shop.accountId = Objects.requireNonNull(accountId, "accountId");
         shop.name = normalizeName(details.name());
         shop.description = normalizeDescription(details.description());
+        shop.applyTheme(details.theme());
         shop.createdAt = createdAt;
         shop.updatedAt = createdAt;
         return shop;
@@ -54,7 +84,31 @@ public class Shop {
     public void updateDetails(ShopDetails details, Instant now) {
         this.name = normalizeName(details.name());
         this.description = normalizeDescription(details.description());
+        applyTheme(details.theme());
         this.updatedAt = Objects.requireNonNull(now, "now");
+    }
+
+    public void assignLogo(String objectKey) {
+        this.logoObjectKey = Objects.requireNonNull(objectKey, "objectKey");
+    }
+
+    public void clearLogo() {
+        this.logoObjectKey = null;
+    }
+
+    public boolean hasLogo() {
+        return this.logoObjectKey != null && !this.logoObjectKey.isBlank();
+    }
+
+    private void applyTheme(ShopThemeDetails theme) {
+        if (theme == null) {
+            return;
+        }
+        this.headerBackground = normalizeColor(theme.headerBackground());
+        this.headerBorder = normalizeColor(theme.headerBorder());
+        this.primaryColor = normalizeColor(theme.primary());
+        this.accentColor = normalizeColor(theme.accent());
+        this.componentBorder = normalizeColor(theme.componentBorder());
     }
 
     private static String normalizeName(String value) {
@@ -71,10 +125,10 @@ public class Shop {
         if (stripped.isEmpty()) {
             return null;
         }
-        if (stripped.length() > DESCRIPTION_MAX_LENGTH) {
-            throw new IllegalArgumentException(
-                    "description must not exceed " + DESCRIPTION_MAX_LENGTH + " characters");
-        }
         return stripped;
+    }
+
+    private static String normalizeColor(String value) {
+        return value == null ? null : value.strip();
     }
 }
