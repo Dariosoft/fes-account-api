@@ -24,6 +24,7 @@ import com.friendlyeshop.account.http.cookie.SessionCookieWriter;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.model.dto.out.ShopResponse;
+import com.friendlyeshop.account.model.dto.out.ShopThemeResponse;
 import com.friendlyeshop.account.service.ShopService;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
@@ -47,7 +48,10 @@ class ShopControllerTest {
     private static final UUID SESSION_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     private static final ShopResponse SHOP = new ShopResponse(
-            "Tienda de Ada", "Cosas bonitas", "#111111", "#222222", "#333333", "#444444", "#555555", null);
+            "Tienda de Ada",
+            "Cosas bonitas",
+            new ShopThemeResponse("#111111", "#222222", "#333333", "#444444", "#555555"),
+            null);
 
     @Autowired
     private MockMvc mockMvc;
@@ -62,8 +66,8 @@ class ShopControllerTest {
         mockMvc.perform(get("/accounts/shop").cookie(sessionCookie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"))
-                .andExpect(jsonPath("$.headerBackground").value("#111111"))
-                .andExpect(jsonPath("$.primary").value("#333333"))
+                .andExpect(jsonPath("$.theme.headerBackground").value("#111111"))
+                .andExpect(jsonPath("$.theme.primary").value("#333333"))
                 .andExpect(jsonPath("$.logoUrl").value(nullValue()));
     }
 
@@ -113,7 +117,7 @@ class ShopControllerTest {
         mockMvc.perform(get("/accounts/shops/{accountId}", ACCOUNT_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"))
-                .andExpect(jsonPath("$.componentBorder").value("#555555"))
+                .andExpect(jsonPath("$.theme.componentBorder").value("#555555"))
                 .andExpect(jsonPath("$.email").doesNotExist());
     }
 

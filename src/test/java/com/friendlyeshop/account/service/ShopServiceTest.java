@@ -21,6 +21,7 @@ import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.model.dto.in.ShopThemeDetails;
 import com.friendlyeshop.account.model.dto.out.SessionResponse;
 import com.friendlyeshop.account.model.dto.out.ShopResponse;
+import com.friendlyeshop.account.model.dto.out.ShopThemeResponse;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.ShopRepository;
 import java.io.ByteArrayInputStream;
@@ -111,10 +112,13 @@ class ShopServiceTest {
         assertThat(saved.getAccountId()).isEqualTo(ACCOUNT_ID);
         assertThat(saved.getName()).isEqualTo("Tienda de Ada");
         assertThat(saved.getDescription()).isEqualTo("Cosas");
-        assertThat(saved.getPrimaryColor()).isEqualTo("#333333");
+        assertThat(saved.getTheme().getPrimaryColor()).isEqualTo("#333333");
         assertThat(response.logoUrl()).isNull();
         assertThat(response).isEqualTo(new ShopResponse(
-                "Tienda de Ada", "Cosas", "#111111", "#222222", "#333333", "#444444", "#555555", null));
+                "Tienda de Ada",
+                "Cosas",
+                new ShopThemeResponse("#111111", "#222222", "#333333", "#444444", "#555555"),
+                null));
     }
 
     @Test
@@ -155,7 +159,7 @@ class ShopServiceTest {
         ShopResponse response = shopService.readOwnShop(SESSION_ID);
 
         assertThat(response.description()).isEqualTo("Descripción");
-        assertThat(response.headerBackground()).isEqualTo("#111111");
+        assertThat(response.theme().headerBackground()).isEqualTo("#111111");
         assertThat(response.logoUrl()).isNull();
     }
 
@@ -179,12 +183,11 @@ class ShopServiceTest {
 
         ShopResponse response = shopService.readPublicShop(ACCOUNT_ID);
 
-        assertThat(response.headerBorder()).isEqualTo("#222222");
-        assertThat(response.componentBorder()).isEqualTo("#555555");
+        assertThat(response.theme().headerBorder()).isEqualTo("#222222");
+        assertThat(response.theme().componentBorder()).isEqualTo("#555555");
         assertThat(ShopResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
-                .containsExactly("name", "description", "headerBackground", "headerBorder",
-                        "primary", "accent", "componentBorder", "logoUrl");
+                .containsExactly("name", "description", "theme", "logoUrl");
     }
 
     @Test

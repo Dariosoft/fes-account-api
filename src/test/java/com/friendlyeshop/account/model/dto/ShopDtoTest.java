@@ -6,6 +6,7 @@ import com.friendlyeshop.account.model.dto.in.ShopDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.model.dto.in.ShopThemeDetails;
 import com.friendlyeshop.account.model.dto.out.ShopResponse;
+import com.friendlyeshop.account.model.dto.out.ShopThemeResponse;
 import com.friendlyeshop.account.model.dto.request.ShopRequest;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -33,8 +34,9 @@ class ShopDtoTest {
         String json = jsonMapper.writeValueAsString(ShopResponse.from(shop, null));
 
         assertThat(json).isEqualTo("{\"name\":\"Tienda de Ada\",\"description\":null,"
-                + "\"headerBackground\":\"#f8f6f3\",\"headerBorder\":\"#3f3a35\",\"primary\":\"#5b544e\","
-                + "\"accent\":\"#bd7228\",\"componentBorder\":\"#d9d3cd\",\"logoUrl\":null}");
+                + "\"theme\":{\"headerBackground\":\"#f8f6f3\",\"headerBorder\":\"#3f3a35\","
+                + "\"primary\":\"#5b544e\",\"accent\":\"#bd7228\",\"componentBorder\":\"#d9d3cd\"},"
+                + "\"logoUrl\":null}");
         assertThat(json).doesNotContain("email");
     }
 
@@ -47,10 +49,13 @@ class ShopDtoTest {
 
         ShopResponse response = ShopResponse.from(shop, "http://api.example.test/accounts/shops/x/image");
 
-        assertThat(response.headerBackground()).isEqualTo("#aaaaaa");
-        assertThat(response.primary()).isEqualTo("#cccccc");
+        assertThat(response.theme().headerBackground()).isEqualTo("#aaaaaa");
+        assertThat(response.theme().primary()).isEqualTo("#cccccc");
         assertThat(response.logoUrl()).isEqualTo("http://api.example.test/accounts/shops/x/image");
         assertThat(response).hasNoNullFieldsOrProperties();
+        assertThat(ShopThemeResponse.class.getRecordComponents())
+                .extracting(component -> component.getName())
+                .containsExactly("headerBackground", "headerBorder", "primary", "accent", "componentBorder");
     }
 
     @Test

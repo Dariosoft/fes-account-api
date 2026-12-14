@@ -93,8 +93,8 @@ class AccountShopAcceptanceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"))
                 .andExpect(jsonPath("$.description").value("Cosas bonitas"))
-                .andExpect(jsonPath("$.headerBackground").value("#111111"))
-                .andExpect(jsonPath("$.primary").value("#333333"))
+                .andExpect(jsonPath("$.theme.headerBackground").value("#111111"))
+                .andExpect(jsonPath("$.theme.primary").value("#333333"))
                 .andExpect(jsonPath("$.logoUrl").value(
                         "http://api.example.test/accounts/shops/" + seller.getId() + "/image"));
 
@@ -116,8 +116,8 @@ class AccountShopAcceptanceTest {
         MvcResult publicResult = mockMvc.perform(get("/accounts/shops/{accountId}", seller.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Tienda nueva"))
-                .andExpect(jsonPath("$.headerBorder").value("#222222"))
-                .andExpect(jsonPath("$.componentBorder").value("#555555"))
+                .andExpect(jsonPath("$.theme.headerBorder").value("#222222"))
+                .andExpect(jsonPath("$.theme.componentBorder").value("#555555"))
                 .andExpect(jsonPath("$.logoUrl").value(
                         "http://api.example.test/accounts/shops/" + seller.getId() + "/image"))
                 .andReturn();
@@ -217,11 +217,11 @@ class AccountShopAcceptanceTest {
 
         mockMvc.perform(get("/accounts/shops/{accountId}", seller.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.headerBackground").value("#f8f6f3"))
-                .andExpect(jsonPath("$.headerBorder").value("#3f3a35"))
-                .andExpect(jsonPath("$.primary").value("#5b544e"))
-                .andExpect(jsonPath("$.accent").value("#bd7228"))
-                .andExpect(jsonPath("$.componentBorder").value("#d9d3cd"))
+                .andExpect(jsonPath("$.theme.headerBackground").value("#f8f6f3"))
+                .andExpect(jsonPath("$.theme.headerBorder").value("#3f3a35"))
+                .andExpect(jsonPath("$.theme.primary").value("#5b544e"))
+                .andExpect(jsonPath("$.theme.accent").value("#bd7228"))
+                .andExpect(jsonPath("$.theme.componentBorder").value("#d9d3cd"))
                 .andExpect(jsonPath("$.logoUrl").value(nullValue()));
     }
 

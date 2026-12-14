@@ -1,6 +1,7 @@
 package com.friendlyeshop.account.model.dto.request;
 
 import com.friendlyeshop.account.model.Shop;
+import com.friendlyeshop.account.model.ShopTheme;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -13,23 +14,23 @@ public record ShopRequest(
         String name,
         String description,
         @NotBlank(message = "El color de cabecera es obligatorio.")
-        @Pattern(regexp = Shop.HEX_COLOR_PATTERN,
+        @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color de cabecera debe tener el formato #rrggbb.")
         String headerBackground,
         @NotBlank(message = "El color del borde de cabecera es obligatorio.")
-        @Pattern(regexp = Shop.HEX_COLOR_PATTERN,
+        @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color del borde de cabecera debe tener el formato #rrggbb.")
         String headerBorder,
         @NotBlank(message = "El color primario es obligatorio.")
-        @Pattern(regexp = Shop.HEX_COLOR_PATTERN,
+        @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color primario debe tener el formato #rrggbb.")
         String primary,
         @NotBlank(message = "El color de acento es obligatorio.")
-        @Pattern(regexp = Shop.HEX_COLOR_PATTERN,
+        @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color de acento debe tener el formato #rrggbb.")
         String accent,
         @NotBlank(message = "El color del borde de componentes es obligatorio.")
-        @Pattern(regexp = Shop.HEX_COLOR_PATTERN,
+        @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color del borde de componentes debe tener el formato #rrggbb.")
         String componentBorder,
         MultipartFile logo,
