@@ -5,6 +5,8 @@ public class ShopNotFoundException extends RuntimeException {
 
     public static final String ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND";
 
+    public static final String LOGO_NOT_FOUND = "LOGO_NOT_FOUND";
+
     private final String error;
 
     private ShopNotFoundException(String error, String message) {
@@ -22,6 +24,10 @@ public class ShopNotFoundException extends RuntimeException {
 
     public static ShopNotFoundException accountMissing() {
         return new ShopNotFoundException(ACCOUNT_NOT_FOUND, "La cuenta indicada no existe.");
+    }
+
+    public static ShopNotFoundException logoMissing() {
+        return new ShopNotFoundException(LOGO_NOT_FOUND, "Ese vendedor todavía no tiene logo.");
     }
 
     public String getError() {

@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.Shop;
+import com.friendlyeshop.account.model.ShopTheme;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
+import com.friendlyeshop.account.model.dto.in.ShopThemeDetails;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -68,6 +70,37 @@ class ShopRepositoryTest {
 
         assertThat(shopRepository.findByAccountId(firstAccount)).isPresent();
         assertThat(shopRepository.findByAccountId(secondAccount)).isPresent();
+    }
+
+    @Test
+    void persistsThemeInItsOwnTableAndLogoInShop() {
+        UUID accountId = seedAccount("shop-sub-5", "shop5@example.com");
+        ShopThemeDetails theme = new ShopThemeDetails(
+                "#111111", "#222222", "#333333", "#444444", "#555555");
+        Shop shop = Shop.open(accountId, new ShopDetails("Tienda", "Descripción", theme, null, false), NOW);
+        shop.assignLogo("shops/" + shop.getId() + "/logo");
+
+        shopRepository.saveAndFlush(shop);
+
+        Shop found = shopRepository.findByAccountId(accountId).orElseThrow();
+        assertThat(found.getTheme().getHeaderBackground()).isEqualTo("#111111");
+        assertThat(found.getTheme().getHeaderBorder()).isEqualTo("#222222");
+        assertThat(found.getTheme().getPrimaryColor()).isEqualTo("#333333");
+        assertThat(found.getTheme().getAccentColor()).isEqualTo("#444444");
+        assertThat(found.getTheme().getComponentBorder()).isEqualTo("#555555");
+        assertThat(found.getLogoObjectKey()).isEqualTo("shops/" + shop.getId() + "/logo");
+    }
+
+    @Test
+    void newShopsGetTheDefaultTheme() {
+        UUID accountId = seedAccount("shop-sub-6", "shop6@example.com");
+
+        shopRepository.saveAndFlush(Shop.open(accountId, new ShopDetails("Tienda", null), NOW));
+
+        Shop found = shopRepository.findByAccountId(accountId).orElseThrow();
+        assertThat(found.getTheme().getHeaderBackground()).isEqualTo(ShopTheme.DEFAULT_HEADER_BACKGROUND);
+        assertThat(found.getTheme().getPrimaryColor()).isEqualTo(ShopTheme.DEFAULT_PRIMARY);
+        assertThat(found.getLogoObjectKey()).isNull();
     }
 
     private UUID seedAccount(String googleSub, String email) {

@@ -15,6 +15,8 @@
     <sonar.organization>dariosoft</sonar.organization>
     <cyclonedx-maven-plugin.version>2.9.1</cyclonedx-maven-plugin.version>
     <guava.version>33.7.2-jre</guava.version>
+    <minio.version>8.6.0</minio.version>
+    <okhttp.version>5.1.0</okhttp.version>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -47,6 +49,16 @@
       <artifactId>lombok</artifactId>
       <version>${lombok.version}</version>
       <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>io.minio</groupId>
+      <artifactId>minio</artifactId>
+      <version>${minio.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.squareup.okhttp3</groupId>
+      <artifactId>okhttp-jvm</artifactId>
+      <version>${okhttp.version}</version>
     </dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-flyway</artifactId></dependency>
     <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>

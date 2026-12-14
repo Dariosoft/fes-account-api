@@ -1,9 +1,12 @@
 package com.friendlyeshop.account.model;
 
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Objects;
@@ -16,8 +19,6 @@ import lombok.Getter;
 public class Shop {
     public static final int NAME_MAX_LENGTH = 80;
 
-    public static final int DESCRIPTION_MAX_LENGTH = 1000;
-
     @Id
     private UUID id;
 
@@ -27,8 +28,14 @@ public class Shop {
     @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String name;
 
-    @Column(length = DESCRIPTION_MAX_LENGTH)
+    @Column(columnDefinition = "TEXT")
     private String description;
+
+    @OneToOne(mappedBy = "shop", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private ShopTheme theme;
+
+    @Column(name = "logo_object_key", length = 255)
+    private String logoObjectKey;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -46,6 +53,7 @@ public class Shop {
         shop.accountId = Objects.requireNonNull(accountId, "accountId");
         shop.name = normalizeName(details.name());
         shop.description = normalizeDescription(details.description());
+        shop.theme = ShopTheme.open(shop, details.theme());
         shop.createdAt = createdAt;
         shop.updatedAt = createdAt;
         return shop;
@@ -54,7 +62,24 @@ public class Shop {
     public void updateDetails(ShopDetails details, Instant now) {
         this.name = normalizeName(details.name());
         this.description = normalizeDescription(details.description());
+        if (this.theme == null) {
+            this.theme = ShopTheme.open(this, details.theme());
+        } else {
+            this.theme.update(details.theme());
+        }
         this.updatedAt = Objects.requireNonNull(now, "now");
+    }
+
+    public void assignLogo(String objectKey) {
+        this.logoObjectKey = Objects.requireNonNull(objectKey, "objectKey");
+    }
+
+    public void clearLogo() {
+        this.logoObjectKey = null;
+    }
+
+    public boolean hasLogo() {
+        return this.logoObjectKey != null && !this.logoObjectKey.isBlank();
     }
 
     private static String normalizeName(String value) {
@@ -70,10 +95,6 @@ public class Shop {
         String stripped = value == null ? "" : value.strip();
         if (stripped.isEmpty()) {
             return null;
-        }
-        if (stripped.length() > DESCRIPTION_MAX_LENGTH) {
-            throw new IllegalArgumentException(
-                    "description must not exceed " + DESCRIPTION_MAX_LENGTH + " characters");
         }
         return stripped;
     }

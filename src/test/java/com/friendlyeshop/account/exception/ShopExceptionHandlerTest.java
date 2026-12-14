@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 class ShopExceptionHandlerTest {
     private MockMvc mockMvc;
@@ -59,13 +60,65 @@ class ShopExceptionHandlerTest {
     }
 
     @Test
+    void mapsMissingLogoTo404() throws Exception {
+        mockMvc.perform(get("/probe/logo-missing"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("LOGO_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Ese vendedor todavía no tiene logo."));
+    }
+
+    @Test
     void mapsInvalidBodyTo400WithSpanishMessage() throws Exception {
         mockMvc.perform(post("/probe/validate")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"   \"}"))
+                        .content("{\"name\":\"   \",\"headerBackground\":\"#111111\","
+                                + "\"headerBorder\":\"#222222\",\"primary\":\"#333333\","
+                                + "\"accent\":\"#444444\",\"componentBorder\":\"#555555\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("El nombre de la tienda es obligatorio."));
+    }
+
+    @Test
+    void mapsInvalidLogoTypeTo400() throws Exception {
+        mockMvc.perform(get("/probe/invalid-image"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("El logo debe ser una imagen PNG, JPG o WebP."));
+    }
+
+    @Test
+    void mapsLogoTooLargeTo400() throws Exception {
+        mockMvc.perform(get("/probe/invalid-size"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("El logo no puede superar los 2 MB."));
+    }
+
+    @Test
+    void mapsLogoConflictTo400() throws Exception {
+        mockMvc.perform(get("/probe/invalid-request"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message")
+                        .value("No puedes subir un logo y quitarlo en la misma operación."));
+    }
+
+    @Test
+    void mapsMaxUploadSizeTo400() throws Exception {
+        mockMvc.perform(get("/probe/max-upload"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("El logo no puede superar los 2 MB."));
+    }
+
+    @Test
+    void mapsStorageUnavailableTo503() throws Exception {
+        mockMvc.perform(get("/probe/storage-unavailable"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("STORAGE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.message")
+                        .value("No pudimos guardar o leer el logo. Intentá de nuevo."));
     }
 
     @RestController
@@ -88,6 +141,38 @@ class ShopExceptionHandlerTest {
         @GetMapping("/probe/account-missing")
         public void accountMissing() {
             throw ShopNotFoundException.accountMissing();
+        }
+
+        @GetMapping("/probe/logo-missing")
+        public void logoMissing() {
+            throw ShopNotFoundException.logoMissing();
+        }
+
+        @GetMapping("/probe/invalid-image")
+        public void invalidImage() {
+            throw new InvalidShopImageException("El logo debe ser una imagen PNG, JPG o WebP.");
+        }
+
+        @GetMapping("/probe/invalid-size")
+        public void invalidSize() {
+            throw new InvalidShopImageException("El logo no puede superar los 2 MB.");
+        }
+
+        @GetMapping("/probe/invalid-request")
+        public void invalidRequest() {
+            throw new InvalidShopRequestException(
+                    "No puedes subir un logo y quitarlo en la misma operación.");
+        }
+
+        @GetMapping("/probe/max-upload")
+        public void maxUpload() {
+            throw new MaxUploadSizeExceededException(2097152L);
+        }
+
+        @GetMapping("/probe/storage-unavailable")
+        public void storageUnavailable() {
+            throw new StorageUnavailableException(
+                    "No pudimos guardar o leer el logo. Intentá de nuevo.", new RuntimeException("down"));
         }
 
         @PostMapping("/probe/validate")
