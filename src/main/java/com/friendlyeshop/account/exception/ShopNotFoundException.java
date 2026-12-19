@@ -30,6 +30,10 @@ public class ShopNotFoundException extends RuntimeException {
         return new ShopNotFoundException(LOGO_NOT_FOUND, "Ese vendedor todavía no tiene logo.");
     }
 
+    public static ShopNotFoundException shopLinkMissing() {
+        return new ShopNotFoundException(SHOP_NOT_FOUND, "La tienda indicada no existe.");
+    }
+
     public String getError() {
         return error;
     }

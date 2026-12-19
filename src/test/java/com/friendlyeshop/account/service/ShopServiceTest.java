@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +19,7 @@ import com.friendlyeshop.account.exception.NotAuthenticatedException;
 import com.friendlyeshop.account.exception.ShopNotFoundException;
 import com.friendlyeshop.account.model.Shop;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
+import com.friendlyeshop.account.model.dto.in.ShopIdentityDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.model.dto.in.ShopThemeDetails;
 import com.friendlyeshop.account.model.dto.out.SessionResponse;
@@ -24,6 +27,7 @@ import com.friendlyeshop.account.model.dto.out.ShopResponse;
 import com.friendlyeshop.account.model.dto.out.ShopThemeResponse;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.ShopRepository;
+import com.friendlyeshop.account.validation.ShopSlugValidator;
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.util.Optional;
@@ -66,6 +70,9 @@ class ShopServiceTest {
     @Mock
     private ImageStorage imageStorage;
 
+    @Mock
+    private ShopPublicIdGenerator shopPublicIdGenerator;
+
     private AuthProperties authProperties;
 
     private ShopService shopService;
@@ -75,7 +82,9 @@ class ShopServiceTest {
         authProperties = new AuthProperties();
         authProperties.setPublicApiBaseUrl(BASE_URL);
         shopService = new ShopService(
-                shopRepository, accountRepository, sessionService, imageStorage, authProperties);
+                shopRepository, accountRepository, sessionService, imageStorage, authProperties,
+                new ShopSlugService(new ShopSlugValidator()), shopPublicIdGenerator);
+        lenient().when(shopPublicIdGenerator.generate()).thenReturn("aB3x");
     }
 
     @Test
@@ -113,8 +122,13 @@ class ShopServiceTest {
         assertThat(saved.getName()).isEqualTo("Tienda de Ada");
         assertThat(saved.getDescription()).isEqualTo("Cosas");
         assertThat(saved.getTheme().getPrimaryColor()).isEqualTo("#333333");
+        assertThat(saved.getSlug()).isEqualTo("tienda-de-ada");
+        assertThat(saved.getPublicId()).isEqualTo("aB3x");
         assertThat(response.logoUrl()).isNull();
         assertThat(response).isEqualTo(new ShopResponse(
+                ACCOUNT_ID,
+                "tienda-de-ada",
+                "aB3x",
                 "Tienda de Ada",
                 "Cosas",
                 new ShopThemeResponse("#111111", "#222222", "#333333", "#444444", "#555555"),
@@ -122,9 +136,74 @@ class ShopServiceTest {
     }
 
     @Test
+    void firstSaveWithValidSlugKeepsProvidedSlug() {
+        authenticate(ACCOUNT_ID);
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ShopResponse response = shopService.saveOwnShop(
+                SESSION_ID, detailsWithIdentity("Tienda de Ada", "mi-marca", null));
+
+        Shop saved = captureSavedShop();
+        assertThat(saved.getSlug()).isEqualTo("mi-marca");
+        assertThat(saved.getPublicId()).isEqualTo("aB3x");
+        assertThat(response.slug()).isEqualTo("mi-marca");
+        assertThat(response.publicId()).isEqualTo("aB3x");
+    }
+
+    @Test
+    void firstSaveIgnoresPublicIdProvidedByClient() {
+        authenticate(ACCOUNT_ID);
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        shopService.saveOwnShop(SESSION_ID, detailsWithIdentity("Tienda de Ada", null, "ZZZZ"));
+
+        Shop saved = captureSavedShop();
+        assertThat(saved.getPublicId()).isEqualTo("aB3x");
+        assertThat(saved.getSlug()).isEqualTo("tienda-de-ada");
+    }
+
+    @Test
+    void firstSaveRetriesPublicIdCollisionUntilFree() {
+        authenticate(ACCOUNT_ID);
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(shopRepository.existsByPublicId(anyString())).thenReturn(true, false);
+        ShopService serviceWithRealGenerator = new ShopService(
+                shopRepository, accountRepository, sessionService, imageStorage, authProperties,
+                new ShopSlugService(new ShopSlugValidator()), new ShopPublicIdGenerator(shopRepository));
+
+        serviceWithRealGenerator.saveOwnShop(SESSION_ID, details("Tienda de Ada", null));
+
+        Shop saved = captureSavedShop();
+        assertThat(saved.getPublicId()).matches("^[A-Za-z0-9]{4}$");
+        verify(shopRepository, times(2)).existsByPublicId(anyString());
+    }
+
+    @Test
+    void rejectsInvalidOrReservedProvidedSlugWithoutSaving() {
+        authenticate(ACCOUNT_ID);
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> shopService.saveOwnShop(
+                        SESSION_ID, detailsWithIdentity("Tienda", "Mi Tienda", null)))
+                .isInstanceOfSatisfying(InvalidShopRequestException.class, exception ->
+                        assertThat(exception.getMessage())
+                                .startsWith("El slug solo puede tener minúsculas"));
+        assertThatThrownBy(() -> shopService.saveOwnShop(
+                        SESSION_ID, detailsWithIdentity("Tienda", "admin", null)))
+                .isInstanceOfSatisfying(InvalidShopRequestException.class, exception ->
+                        assertThat(exception.getMessage()).isEqualTo("Ese slug está reservado. Elegí otro."));
+
+        verify(shopRepository, never()).save(any(Shop.class));
+        verifyNoInteractions(imageStorage);
+    }
+
+    @Test
     void secondSaveUpdatesTheSameShopWithoutCreatingAnother() {
         authenticate(ACCOUNT_ID);
-        Shop existing = Shop.open(ACCOUNT_ID, details("Vieja", "Vieja descripción"), NOW);
+        Shop existing = openShop(ACCOUNT_ID, details("Vieja", "Vieja descripción"));
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
         when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -151,13 +230,78 @@ class ShopServiceTest {
     }
 
     @Test
+    void updateKeepsPublicIdWhenOmitted() {
+        authenticate(ACCOUNT_ID);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ShopResponse response = shopService.saveOwnShop(SESSION_ID, details("Tienda nueva", null));
+
+        Shop saved = captureSavedShop();
+        assertThat(saved.getPublicId()).isEqualTo("aB3x");
+        assertThat(saved.getSlug()).isEqualTo("tienda-nueva");
+        assertThat(response.publicId()).isEqualTo("aB3x");
+        assertThat(response.slug()).isEqualTo("tienda-nueva");
+    }
+
+    @Test
+    void updateKeepsPublicIdWhenEqual() {
+        authenticate(ACCOUNT_ID);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        shopService.saveOwnShop(
+                SESSION_ID, detailsWithIdentity("Tienda nueva", "nueva-marca", "aB3x"));
+
+        Shop saved = captureSavedShop();
+        assertThat(saved.getPublicId()).isEqualTo("aB3x");
+        assertThat(saved.getSlug()).isEqualTo("nueva-marca");
+    }
+
+    @Test
+    void rejectsDifferentPublicIdWithoutSaving() {
+        authenticate(ACCOUNT_ID);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> shopService.saveOwnShop(
+                        SESSION_ID, detailsWithIdentity("Tienda nueva", null, "ZZZZ")))
+                .isInstanceOfSatisfying(InvalidShopRequestException.class, exception ->
+                        assertThat(exception.getMessage())
+                                .isEqualTo("El identificador público de la tienda no se puede cambiar."));
+
+        verify(shopRepository, never()).save(any(Shop.class));
+        assertThat(existing.getName()).isEqualTo("Tienda");
+        assertThat(existing.getPublicId()).isEqualTo("aB3x");
+    }
+
+    @Test
+    void updateChangesSlugWhileKeepingPublicId() {
+        authenticate(ACCOUNT_ID);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        shopService.saveOwnShop(SESSION_ID, detailsWithIdentity("Tienda nueva", "nueva-marca", null));
+
+        Shop saved = captureSavedShop();
+        assertThat(saved.getSlug()).isEqualTo("nueva-marca");
+        assertThat(saved.getPublicId()).isEqualTo("aB3x");
+    }
+
+    @Test
     void readsOwnShopWithVisualFieldsAndNoLogo() {
         authenticate(ACCOUNT_ID);
-        Shop shop = Shop.open(ACCOUNT_ID, details("Tienda", "Descripción"), NOW);
+        Shop shop = openShop(ACCOUNT_ID, details("Tienda", "Descripción"));
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(shop));
 
         ShopResponse response = shopService.readOwnShop(SESSION_ID);
 
+        assertThat(response.sellerAccountId()).isEqualTo(ACCOUNT_ID);
+        assertThat(response.slug()).isEqualTo("tienda");
+        assertThat(response.publicId()).isEqualTo("aB3x");
         assertThat(response.description()).isEqualTo("Descripción");
         assertThat(response.theme().headerBackground()).isEqualTo("#111111");
         assertThat(response.logoUrl()).isNull();
@@ -177,17 +321,20 @@ class ShopServiceTest {
 
     @Test
     void readsPublicShopWithTheSameVisualFieldsAndNoPrivateData() {
-        Shop shop = Shop.open(ACCOUNT_ID, details("Tienda", "Descripción"), NOW);
+        Shop shop = openShop(ACCOUNT_ID, details("Tienda", "Descripción"));
         when(accountRepository.existsById(ACCOUNT_ID)).thenReturn(true);
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(shop));
 
         ShopResponse response = shopService.readPublicShop(ACCOUNT_ID);
 
+        assertThat(response.sellerAccountId()).isEqualTo(ACCOUNT_ID);
+        assertThat(response.slug()).isEqualTo("tienda");
+        assertThat(response.publicId()).isEqualTo("aB3x");
         assertThat(response.theme().headerBorder()).isEqualTo("#222222");
         assertThat(response.theme().componentBorder()).isEqualTo("#555555");
         assertThat(ShopResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
-                .containsExactly("name", "description", "theme", "logoUrl");
+                .containsExactly("sellerAccountId", "slug", "publicId", "name", "description", "theme", "logoUrl");
     }
 
     @Test
@@ -216,6 +363,47 @@ class ShopServiceTest {
     }
 
     @Test
+    void readsPublicShopBySlugIgnoringReceivedSlugAndReturningCurrentSlug() {
+        Shop shop = Shop.open(
+                ACCOUNT_ID,
+                details("Tienda", "Descripción"),
+                ShopIdentityDetails.from("slug-actual", "aB3x"),
+                NOW);
+        when(shopRepository.findByPublicId("aB3x")).thenReturn(Optional.of(shop));
+
+        ShopResponse response = shopService.readPublicShopBySlug("slug-viejo-aB3x");
+
+        assertThat(response.slug()).isEqualTo("slug-actual");
+        assertThat(response.publicId()).isEqualTo("aB3x");
+        assertThat(response.sellerAccountId()).isEqualTo(ACCOUNT_ID);
+        assertThat(shopService.readPublicShopBySlug("aB3x").slug()).isEqualTo("slug-actual");
+    }
+
+    @Test
+    void rejectsUuidShortOrNonBase62ShopLinksWithoutTouchingRepository() {
+        assertShopLinkMissing(() -> shopService.readPublicShopBySlug(ACCOUNT_ID.toString()));
+        assertShopLinkMissing(() -> shopService.readPublicShopBySlug("abc"));
+        assertShopLinkMissing(() -> shopService.readPublicShopBySlug("tienda-abc!"));
+
+        verifyNoInteractions(shopRepository);
+    }
+
+    @Test
+    void reportsMissingShopLinkWhenPublicIdDoesNotExist() {
+        when(shopRepository.findByPublicId("aB3x")).thenReturn(Optional.empty());
+
+        assertShopLinkMissing(() -> shopService.readPublicShopBySlug("tienda-aB3x"));
+    }
+
+    private static void assertShopLinkMissing(Runnable action) {
+        assertThatThrownBy(action::run)
+                .isInstanceOfSatisfying(ShopNotFoundException.class, exception -> {
+                    assertThat(exception.getError()).isEqualTo("SHOP_NOT_FOUND");
+                    assertThat(exception.getMessage()).isEqualTo("La tienda indicada no existe.");
+                });
+    }
+
+    @Test
     void storesNewLogoAndAssociatesItWithTheShop() {
         authenticate(ACCOUNT_ID);
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
@@ -235,7 +423,7 @@ class ShopServiceTest {
     @Test
     void replacesLogoOnTheSameKeyWithoutDeleting() {
         authenticate(ACCOUNT_ID);
-        Shop existing = Shop.open(ACCOUNT_ID, details("Tienda", null), NOW);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
         existing.assignLogo("shops/old/logo");
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
         when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -252,7 +440,7 @@ class ShopServiceTest {
     @Test
     void removesLogoClearsReferenceAndDeletesObject() {
         authenticate(ACCOUNT_ID);
-        Shop existing = Shop.open(ACCOUNT_ID, details("Tienda", null), NOW);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
         existing.assignLogo("shops/old/logo");
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
         when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -267,7 +455,7 @@ class ShopServiceTest {
     @Test
     void keepsLogoWhenNoFileAndNoRemoveFlag() {
         authenticate(ACCOUNT_ID);
-        Shop existing = Shop.open(ACCOUNT_ID, details("Tienda", null), NOW);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
         existing.assignLogo("shops/old/logo");
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
         when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -333,7 +521,7 @@ class ShopServiceTest {
 
     @Test
     void readsShopImageWithContentType() {
-        Shop existing = Shop.open(ACCOUNT_ID, details("Tienda", null), NOW);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
         existing.assignLogo("shops/old/logo");
         ShopImageContentDetails content = ShopImageContentDetails.from(
                 new ByteArrayInputStream("data".getBytes()), "image/png");
@@ -347,7 +535,7 @@ class ShopServiceTest {
 
     @Test
     void readsShopImageReportsMissingLogo() {
-        Shop existing = Shop.open(ACCOUNT_ID, details("Tienda", null), NOW);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
         when(accountRepository.existsById(ACCOUNT_ID)).thenReturn(true);
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
 
@@ -374,7 +562,7 @@ class ShopServiceTest {
     void buildsAbsoluteLogoUrlWithoutDoubleSlashWhenBaseHasTrailingSlash() {
         authProperties.setPublicApiBaseUrl(BASE_URL + "/");
         authenticate(ACCOUNT_ID);
-        Shop existing = Shop.open(ACCOUNT_ID, details("Tienda", null), NOW);
+        Shop existing = openShop(ACCOUNT_ID, details("Tienda", null));
         existing.assignLogo("shops/old/logo");
         when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
 
@@ -388,8 +576,16 @@ class ShopServiceTest {
                 .thenReturn(SessionResponse.authenticated(accountId, "ada@example.com", "Ada"));
     }
 
+    private static Shop openShop(UUID accountId, ShopDetails details) {
+        return Shop.open(accountId, details, ShopIdentityDetails.from("tienda", "aB3x"), NOW);
+    }
+
     private static ShopDetails details(String name, String description) {
         return new ShopDetails(name, description, THEME, null, false);
+    }
+
+    private static ShopDetails detailsWithIdentity(String name, String slug, String publicId) {
+        return new ShopDetails(name, null, slug, publicId, THEME, null, false);
     }
 
     private static ShopDetails detailsWithLogo(MultipartFile logo) {

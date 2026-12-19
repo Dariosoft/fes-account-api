@@ -21,14 +21,19 @@ public class PublicShopController {
         this.shopService = shopService;
     }
 
-    @GetMapping("/{accountId}")
-    public ShopResponse publicShop(@PathVariable UUID accountId) {
-        return shopService.readPublicShop(accountId);
+    @GetMapping("/{shopSlug}")
+    public ShopResponse publicShop(@PathVariable String shopSlug) {
+        return shopService.readPublicShopBySlug(shopSlug);
     }
 
-    @GetMapping("/{accountId}/image")
-    public ResponseEntity<Resource> publicShopImage(@PathVariable UUID accountId) {
-        ShopImageContentDetails content = shopService.readShopImage(accountId);
+    @GetMapping("/by-account/{sellerAccountId}")
+    public ShopResponse publicShopByAccount(@PathVariable UUID sellerAccountId) {
+        return shopService.readPublicShop(sellerAccountId);
+    }
+
+    @GetMapping("/{sellerAccountId}/image")
+    public ResponseEntity<Resource> publicShopImage(@PathVariable UUID sellerAccountId) {
+        ShopImageContentDetails content = shopService.readShopImage(sellerAccountId);
         MediaType mediaType = resolveMediaType(content.contentType());
         return ResponseEntity.ok()
                 .contentType(mediaType)

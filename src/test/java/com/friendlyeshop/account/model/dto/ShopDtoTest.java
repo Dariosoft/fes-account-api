@@ -3,6 +3,7 @@ package com.friendlyeshop.account.model.dto;
 import static org.assertj.core.api.Assertions.assertThat;
 import com.friendlyeshop.account.model.Shop;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
+import com.friendlyeshop.account.model.dto.in.ShopIdentityDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.model.dto.in.ShopThemeDetails;
 import com.friendlyeshop.account.model.dto.out.ShopResponse;
@@ -23,32 +24,42 @@ class ShopDtoTest {
 
     private static final Instant NOW = Instant.parse("2026-09-26T12:00:00Z");
 
+    private static final ShopIdentityDetails IDENTITY = ShopIdentityDetails.from("tienda", "aB3x");
+
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
     void responseSerializesExplicitNullsAndDefaultColors() {
-        Shop shop = Shop.open(ACCOUNT_ID, new ShopDetails("Tienda de Ada", null), NOW);
+        Shop shop = Shop.open(ACCOUNT_ID, new ShopDetails("Tienda de Ada", null), IDENTITY, NOW);
 
         String json = jsonMapper.writeValueAsString(ShopResponse.from(shop, null));
 
-        assertThat(json).isEqualTo("{\"name\":\"Tienda de Ada\",\"description\":null,"
+        assertThat(json).isEqualTo("{\"sellerAccountId\":\"11111111-1111-1111-1111-111111111111\","
+                + "\"slug\":\"tienda\",\"publicId\":\"aB3x\","
+                + "\"name\":\"Tienda de Ada\",\"description\":null,"
                 + "\"theme\":{\"headerBackground\":\"#f8f6f3\",\"headerBorder\":\"#3f3a35\","
                 + "\"primary\":\"#5b544e\",\"accent\":\"#bd7228\",\"componentBorder\":\"#d9d3cd\"},"
                 + "\"logoUrl\":null}");
         assertThat(json).doesNotContain("email");
+        assertThat(json).doesNotContain("password");
+        assertThat(json).doesNotContain("credentials");
     }
 
     @Test
     void responseKeepsStoredColorsAndLogoUrl() {
         ShopThemeDetails theme = new ShopThemeDetails(
                 "#aaaaaa", "#bbbbbb", "#cccccc", "#dddddd", "#eeeeee");
-        Shop shop = Shop.open(ACCOUNT_ID, new ShopDetails("Tienda", "Descripción", theme, null, false), NOW);
+        Shop shop = Shop.open(
+                ACCOUNT_ID, new ShopDetails("Tienda", "Descripción", theme, null, false), IDENTITY, NOW);
         shop.assignLogo("shops/abc/logo");
 
         ShopResponse response = ShopResponse.from(shop, "http://api.example.test/accounts/shops/x/image");
 
+        assertThat(response.sellerAccountId()).isEqualTo(ACCOUNT_ID);
+        assertThat(response.slug()).isEqualTo("tienda");
+        assertThat(response.publicId()).isEqualTo("aB3x");
         assertThat(response.theme().headerBackground()).isEqualTo("#aaaaaa");
         assertThat(response.theme().primary()).isEqualTo("#cccccc");
         assertThat(response.logoUrl()).isEqualTo("http://api.example.test/accounts/shops/x/image");
@@ -69,6 +80,39 @@ class ShopDtoTest {
         assertThat(request.description()).isEqualTo("Descripción");
         assertThat(request.headerBackground()).isEqualTo("#aaaaaa");
         assertThat(request.componentBorder()).isEqualTo("#eeeeee");
+    }
+
+    @Test
+    void requestAcceptsOptionalSlugAndPublicId() {
+        ShopRequest request = validRequest("#111111");
+
+        assertThat(request.slug()).isNull();
+        assertThat(request.publicId()).isNull();
+        assertThat(validator.validate(request).isEmpty()).isTrue();
+    }
+
+    @Test
+    void requestTrimsSlugAndKeepsPublicId() {
+        ShopRequest request = new ShopRequest(
+                "Tienda", "Descripción", "  mi-tienda  ", "aB3x",
+                "#111111", "#222222", "#333333", "#444444", "#555555", null, null);
+
+        assertThat(request.slug()).isEqualTo("mi-tienda");
+        assertThat(request.publicId()).isEqualTo("aB3x");
+    }
+
+    @Test
+    void detailsTransportSlugAndPublicId() {
+        ShopRequest request = new ShopRequest(
+                "Tienda", "Descripción", "  mi-tienda  ", "aB3x",
+                "#111111", "#222222", "#333333", "#444444", "#555555", null, null);
+        ShopDetails details = ShopDetails.from(request);
+        ShopIdentityDetails identity = ShopIdentityDetails.from(details.slug(), details.publicId());
+
+        assertThat(details.slug()).isEqualTo("mi-tienda");
+        assertThat(details.publicId()).isEqualTo("aB3x");
+        assertThat(identity.slug()).isEqualTo("mi-tienda");
+        assertThat(identity.publicId()).isEqualTo("aB3x");
     }
 
     @Test
