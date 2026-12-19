@@ -47,7 +47,12 @@ class ShopControllerTest {
 
     private static final UUID SESSION_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
+    private static final String SHOP_SLUG = "slug-actual-aB3x";
+
     private static final ShopResponse SHOP = new ShopResponse(
+            ACCOUNT_ID,
+            "tienda-de-ada",
+            "aB3x",
             "Tienda de Ada",
             "Cosas bonitas",
             new ShopThemeResponse("#111111", "#222222", "#333333", "#444444", "#555555"),
@@ -65,6 +70,9 @@ class ShopControllerTest {
 
         mockMvc.perform(get("/accounts/shop").cookie(sessionCookie()))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerAccountId").value(ACCOUNT_ID.toString()))
+                .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
+                .andExpect(jsonPath("$.publicId").value("aB3x"))
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"))
                 .andExpect(jsonPath("$.theme.headerBackground").value("#111111"))
                 .andExpect(jsonPath("$.theme.primary").value("#333333"))
@@ -86,9 +94,13 @@ class ShopControllerTest {
 
         mockMvc.perform(shopForm("  Tienda de Ada  ", "#111111")
                         .param("description", "  Cosas bonitas  ")
+                        .param("slug", "  mi-marca  ")
+                        .param("publicId", "aB3x")
                         .file(new MockMultipartFile("logo", "logo.png", "image/png", "data".getBytes()))
                         .cookie(sessionCookie()))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
+                .andExpect(jsonPath("$.publicId").value("aB3x"))
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"));
 
         ArgumentCaptor<ShopDetails> captor = ArgumentCaptor.forClass(ShopDetails.class);
@@ -96,8 +108,23 @@ class ShopControllerTest {
         ShopDetails details = captor.getValue();
         assertThat(details.name()).isEqualTo("Tienda de Ada");
         assertThat(details.description()).isEqualTo("Cosas bonitas");
+        assertThat(details.slug()).isEqualTo("mi-marca");
+        assertThat(details.publicId()).isEqualTo("aB3x");
         assertThat(details.theme().primary()).isEqualTo("#333333");
         assertThat(details.logo()).isNotNull();
+    }
+
+    @Test
+    void savingShopAcceptsOmittedSlugAndPublicId() throws Exception {
+        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class))).thenReturn(SHOP);
+
+        mockMvc.perform(shopForm("Tienda", "#111111").cookie(sessionCookie()))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ShopDetails> captor = ArgumentCaptor.forClass(ShopDetails.class);
+        verify(shopService).saveOwnShop(eq(SESSION_ID), captor.capture());
+        assertThat(captor.getValue().slug()).isNull();
+        assertThat(captor.getValue().publicId()).isNull();
     }
 
     @Test
@@ -112,10 +139,13 @@ class ShopControllerTest {
 
     @Test
     void publicShopReturnsVisualFieldsWithoutSession() throws Exception {
-        when(shopService.readPublicShop(ACCOUNT_ID)).thenReturn(SHOP);
+        when(shopService.readPublicShopBySlug(SHOP_SLUG)).thenReturn(SHOP);
 
-        mockMvc.perform(get("/accounts/shops/{accountId}", ACCOUNT_ID))
+        mockMvc.perform(get("/accounts/shops/{shopSlug}", SHOP_SLUG))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerAccountId").value(ACCOUNT_ID.toString()))
+                .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
+                .andExpect(jsonPath("$.publicId").value("aB3x"))
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"))
                 .andExpect(jsonPath("$.theme.componentBorder").value("#555555"))
                 .andExpect(jsonPath("$.email").doesNotExist());
@@ -123,9 +153,9 @@ class ShopControllerTest {
 
     @Test
     void publicShopAllowsStorefrontOriginWithCredentials() throws Exception {
-        when(shopService.readPublicShop(ACCOUNT_ID)).thenReturn(SHOP);
+        when(shopService.readPublicShopBySlug(SHOP_SLUG)).thenReturn(SHOP);
 
-        mockMvc.perform(get("/accounts/shops/{accountId}", ACCOUNT_ID)
+        mockMvc.perform(get("/accounts/shops/{shopSlug}", SHOP_SLUG)
                         .header(HttpHeaders.ORIGIN, "http://store.example.test"))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://store.example.test"))
@@ -133,21 +163,56 @@ class ShopControllerTest {
     }
 
     @Test
-    void publicShopReportsVendorWithoutShop() throws Exception {
-        when(shopService.readPublicShop(ACCOUNT_ID)).thenThrow(ShopNotFoundException.publicShopMissing());
+    void publicShopReportsMissingShopLink() throws Exception {
+        when(shopService.readPublicShopBySlug(SHOP_SLUG)).thenThrow(ShopNotFoundException.shopLinkMissing());
 
-        mockMvc.perform(get("/accounts/shops/{accountId}", ACCOUNT_ID))
+        mockMvc.perform(get("/accounts/shops/{shopSlug}", SHOP_SLUG))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("La tienda indicada no existe."));
+    }
+
+    @Test
+    void publicShopReportsUuidAsNotFound() throws Exception {
+        when(shopService.readPublicShopBySlug(ACCOUNT_ID.toString()))
+                .thenThrow(ShopNotFoundException.shopLinkMissing());
+
+        mockMvc.perform(get("/accounts/shops/{shopSlug}", ACCOUNT_ID))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"));
     }
 
     @Test
-    void publicShopReportsUnknownAccount() throws Exception {
+    void publicShopByAccountReturnsPublicFieldsWithoutSession() throws Exception {
+        when(shopService.readPublicShop(ACCOUNT_ID)).thenReturn(SHOP);
+
+        mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", ACCOUNT_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerAccountId").value(ACCOUNT_ID.toString()))
+                .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
+                .andExpect(jsonPath("$.publicId").value("aB3x"))
+                .andExpect(jsonPath("$.name").value("Tienda de Ada"))
+                .andExpect(jsonPath("$.email").doesNotExist());
+    }
+
+    @Test
+    void publicShopByAccountReportsVendorWithoutShop() throws Exception {
+        when(shopService.readPublicShop(ACCOUNT_ID)).thenThrow(ShopNotFoundException.publicShopMissing());
+
+        mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", ACCOUNT_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Ese vendedor todavía no tiene tienda."));
+    }
+
+    @Test
+    void publicShopByAccountReportsUnknownAccount() throws Exception {
         when(shopService.readPublicShop(ACCOUNT_ID)).thenThrow(ShopNotFoundException.accountMissing());
 
-        mockMvc.perform(get("/accounts/shops/{accountId}", ACCOUNT_ID))
+        mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", ACCOUNT_ID))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("ACCOUNT_NOT_FOUND"));
+                .andExpect(jsonPath("$.error").value("ACCOUNT_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("La cuenta indicada no existe."));
     }
 
     @Test
@@ -156,7 +221,7 @@ class ShopControllerTest {
         when(shopService.readShopImage(ACCOUNT_ID)).thenReturn(ShopImageContentDetails.from(
                 new ByteArrayInputStream(bytes), "image/png"));
 
-        mockMvc.perform(get("/accounts/shops/{accountId}/image", ACCOUNT_ID))
+        mockMvc.perform(get("/accounts/shops/{sellerAccountId}/image", ACCOUNT_ID))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/png"))
                 .andExpect(content().bytes(bytes));
@@ -166,7 +231,7 @@ class ShopControllerTest {
     void publicShopImageReportsMissingLogo() throws Exception {
         when(shopService.readShopImage(ACCOUNT_ID)).thenThrow(ShopNotFoundException.logoMissing());
 
-        mockMvc.perform(get("/accounts/shops/{accountId}/image", ACCOUNT_ID))
+        mockMvc.perform(get("/accounts/shops/{sellerAccountId}/image", ACCOUNT_ID))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("LOGO_NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("Ese vendedor todavía no tiene logo."));
@@ -176,7 +241,7 @@ class ShopControllerTest {
     void publicShopImageReportsUnknownAccount() throws Exception {
         when(shopService.readShopImage(ACCOUNT_ID)).thenThrow(ShopNotFoundException.accountMissing());
 
-        mockMvc.perform(get("/accounts/shops/{accountId}/image", ACCOUNT_ID))
+        mockMvc.perform(get("/accounts/shops/{sellerAccountId}/image", ACCOUNT_ID))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("ACCOUNT_NOT_FOUND"));
     }
@@ -205,6 +270,43 @@ class ShopControllerTest {
         assertValidationError(shopForm("Tienda", "azul"),
                 "El color de cabecera debe tener el formato #rrggbb.");
         verifyNoInteractions(shopService);
+    }
+
+    @Test
+    void mapsInvalidSlugTo400() throws Exception {
+        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+                .thenThrow(new InvalidShopRequestException(
+                        "El slug solo puede tener minúsculas, números y guiones simples de hasta 80 caracteres."));
+
+        mockMvc.perform(shopForm("Tienda", "#111111").param("slug", "Mi Tienda").cookie(sessionCookie()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(
+                        "El slug solo puede tener minúsculas, números y guiones simples de hasta 80 caracteres."));
+    }
+
+    @Test
+    void mapsReservedSlugTo400() throws Exception {
+        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+                .thenThrow(new InvalidShopRequestException("Ese slug está reservado. Elegí otro."));
+
+        mockMvc.perform(shopForm("Tienda", "#111111").param("slug", "admin").cookie(sessionCookie()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("Ese slug está reservado. Elegí otro."));
+    }
+
+    @Test
+    void mapsImmutablePublicIdTo400() throws Exception {
+        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+                .thenThrow(new InvalidShopRequestException(
+                        "El identificador público de la tienda no se puede cambiar."));
+
+        mockMvc.perform(shopForm("Tienda", "#111111").param("publicId", "ZZZZ").cookie(sessionCookie()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(
+                        "El identificador público de la tienda no se puede cambiar."));
     }
 
     @Test
