@@ -14,10 +14,6 @@ public class ShopSlugService {
 
     private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^a-z0-9]+");
 
-    private static final Pattern EDGE_HYPHENS = Pattern.compile("^-+|-+$");
-
-    private static final Pattern TRAILING_HYPHENS = Pattern.compile("-+$");
-
     private final ShopSlugValidator validator;
 
     public ShopSlugService(ShopSlugValidator validator) {
@@ -30,8 +26,7 @@ public class ShopSlugService {
         String withoutAccents = DIACRITICS.matcher(decomposed).replaceAll("");
         String lowered = withoutAccents.toLowerCase(Locale.ROOT);
         String kebab = NON_ALPHANUMERIC.matcher(lowered).replaceAll("-");
-        String trimmed = EDGE_HYPHENS.matcher(kebab).replaceAll("");
-        return limitToMaxLength(trimmed);
+        return limitToMaxLength(trimHyphens(kebab));
     }
 
     public String resolveSlug(String requestedSlug, String name, String publicId) {
@@ -51,8 +46,19 @@ public class ShopSlugService {
         if (slug.length() <= Shop.SLUG_MAX_LENGTH) {
             return slug;
         }
-        String truncated = slug.substring(0, Shop.SLUG_MAX_LENGTH);
-        return TRAILING_HYPHENS.matcher(truncated).replaceAll("");
+        return trimHyphens(slug.substring(0, Shop.SLUG_MAX_LENGTH));
+    }
+
+    private static String trimHyphens(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && value.charAt(start) == '-') {
+            start++;
+        }
+        while (end > start && value.charAt(end - 1) == '-') {
+            end--;
+        }
+        return value.substring(start, end);
     }
 
     private static String fallbackSlug(String publicId) {
