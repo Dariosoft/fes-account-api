@@ -323,12 +323,12 @@ class ShopControllerTest {
     @Test
     void mapsLogoTooLargeTo400() throws Exception {
         when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
-                .thenThrow(new InvalidShopImageException("El logo no puede superar los 2 MB."));
+                .thenThrow(new InvalidShopImageException("El logo no puede superar los 10 MB."));
 
         mockMvc.perform(shopForm("Tienda", "#111111").cookie(sessionCookie()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").value("El logo no puede superar los 2 MB."));
+                .andExpect(jsonPath("$.message").value("El logo no puede superar los 10 MB."));
     }
 
     @Test

@@ -100,7 +100,7 @@ class ShopExceptionHandlerTest {
         mockMvc.perform(get("/probe/invalid-size"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").value("El logo no puede superar los 2 MB."));
+                .andExpect(jsonPath("$.message").value("El logo no puede superar los 10 MB."));
     }
 
     @Test
@@ -117,7 +117,7 @@ class ShopExceptionHandlerTest {
         mockMvc.perform(get("/probe/max-upload"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").value("El logo no puede superar los 2 MB."));
+                .andExpect(jsonPath("$.message").value("El logo no puede superar los 10 MB."));
     }
 
     @Test
@@ -168,7 +168,7 @@ class ShopExceptionHandlerTest {
 
         @GetMapping("/probe/invalid-size")
         public void invalidSize() {
-            throw new InvalidShopImageException("El logo no puede superar los 2 MB.");
+            throw new InvalidShopImageException("El logo no puede superar los 10 MB.");
         }
 
         @GetMapping("/probe/invalid-request")

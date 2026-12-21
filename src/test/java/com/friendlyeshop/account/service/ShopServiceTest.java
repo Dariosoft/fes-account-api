@@ -53,7 +53,7 @@ class ShopServiceTest {
 
     private static final String BASE_URL = "http://api.example.test";
 
-    private static final int MAX_LOGO_BYTES = 2_097_152;
+    private static final int MAX_LOGO_BYTES = 10_485_760;
 
     private static final ShopThemeDetails THEME = new ShopThemeDetails(
             "#111111", "#222222", "#333333", "#444444", "#555555");
@@ -499,7 +499,7 @@ class ShopServiceTest {
         assertThatThrownBy(() -> shopService.saveOwnShop(
                         SESSION_ID, detailsWithLogo(logo("image/png", MAX_LOGO_BYTES + 1))))
                 .isInstanceOfSatisfying(InvalidShopImageException.class, exception ->
-                        assertThat(exception.getMessage()).isEqualTo("El logo no puede superar los 2 MB."));
+                        assertThat(exception.getMessage()).isEqualTo("El logo no puede superar los 10 MB."));
 
         verifyNoInteractions(shopRepository);
         verifyNoInteractions(imageStorage);

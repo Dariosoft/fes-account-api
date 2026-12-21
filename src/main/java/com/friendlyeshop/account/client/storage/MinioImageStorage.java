@@ -9,6 +9,7 @@ import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
 import io.minio.StatObjectArgs;
 import io.minio.StatObjectResponse;
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -22,34 +23,36 @@ public class MinioImageStorage implements ImageStorage {
 
     private static final String OBJECT_KEY_PATTERN = "shops/%s/logo";
 
-    private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
-
     private static final String UNAVAILABLE_MESSAGE = "No pudimos guardar o leer el logo. Intentá de nuevo.";
 
     private final MinioClient minioClient;
 
     private final StorageProperties properties;
 
-    public MinioImageStorage(MinioClient minioClient, StorageProperties properties) {
+    private final ImageNormalizer imageNormalizer;
+
+    public MinioImageStorage(MinioClient minioClient, StorageProperties properties,
+            ImageNormalizer imageNormalizer) {
         this.minioClient = minioClient;
         this.properties = properties;
+        this.imageNormalizer = imageNormalizer;
     }
 
     @Override
     public StoredImage store(UUID shopId, MultipartFile file) {
         String objectKey = OBJECT_KEY_PATTERN.formatted(shopId);
-        String contentType = resolveContentType(file);
-        try (InputStream input = file.getInputStream()) {
+        NormalizedImage normalized = imageNormalizer.normalize(file);
+        try (InputStream input = new ByteArrayInputStream(normalized.content())) {
             minioClient.putObject(PutObjectArgs.builder()
                     .bucket(properties.bucket())
                     .object(objectKey)
-                    .contentType(contentType)
-                    .stream(input, file.getSize(), -1)
+                    .contentType(normalized.contentType())
+                    .stream(input, normalized.content().length, -1)
                     .build());
         } catch (Exception exception) {
             throw new StorageUnavailableException(UNAVAILABLE_MESSAGE, exception);
         }
-        return new StoredImage(objectKey, contentType);
+        return new StoredImage(objectKey, normalized.contentType());
     }
 
     @Override
@@ -79,13 +82,5 @@ public class MinioImageStorage implements ImageStorage {
         } catch (Exception exception) {
             LOGGER.warn("Could not delete shop logo object '{}' from storage", objectKey, exception);
         }
-    }
-
-    private String resolveContentType(MultipartFile file) {
-        String contentType = file.getContentType();
-        if (contentType == null || contentType.isBlank()) {
-            return DEFAULT_CONTENT_TYPE;
-        }
-        return contentType;
     }
 }

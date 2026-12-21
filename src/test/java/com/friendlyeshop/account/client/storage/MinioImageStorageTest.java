@@ -1,12 +1,12 @@
 package com.friendlyeshop.account.client.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 import com.friendlyeshop.account.config.StorageProperties;
 import com.friendlyeshop.account.exception.StorageUnavailableException;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
@@ -32,6 +32,9 @@ class MinioImageStorageTest {
     private MinioClient minioClient;
 
     @Mock
+    private ImageNormalizer imageNormalizer;
+
+    @Mock
     private StatObjectResponse statObjectResponse;
 
     @Mock
@@ -39,33 +42,35 @@ class MinioImageStorageTest {
 
     private MinioImageStorage storage;
 
-    private UUID shopId;
-
     @BeforeEach
     void setUp() {
         StorageProperties properties = new StorageProperties(
                 "http://localhost:9000", "shop-images", "key", "secret");
-        storage = new MinioImageStorage(minioClient, properties);
-        shopId = UUID.randomUUID();
+        storage = new MinioImageStorage(minioClient, properties, imageNormalizer);
     }
 
     @Test
-    void storesLogoUnderDeterministicShopKey() throws Exception {
+    void storesNormalizedLogo() throws Exception {
         MockMultipartFile file = new MockMultipartFile("logo", "logo.png", "image/png", "data".getBytes());
+        UUID shopId = UUID.randomUUID();
+        when(imageNormalizer.normalize(file))
+                .thenReturn(new NormalizedImage("webp".getBytes(), "image/webp"));
 
         StoredImage stored = storage.store(shopId, file);
 
         assertThat(stored.objectKey()).isEqualTo("shops/%s/logo".formatted(shopId));
-        assertThat(stored.contentType()).isEqualTo("image/png");
+        assertThat(stored.contentType()).isEqualTo("image/webp");
         verify(minioClient).putObject(any(PutObjectArgs.class));
     }
 
     @Test
     void translatesStoreFailure() throws Exception {
         MockMultipartFile file = new MockMultipartFile("logo", "logo.png", "image/png", "data".getBytes());
+        when(imageNormalizer.normalize(file))
+                .thenReturn(new NormalizedImage("webp".getBytes(), "image/webp"));
         doThrow(new RuntimeException("minio down")).when(minioClient).putObject(any(PutObjectArgs.class));
 
-        assertThatThrownBy(() -> storage.store(shopId, file))
+        assertThatThrownBy(() -> storage.store(UUID.randomUUID(), file))
                 .isInstanceOf(StorageUnavailableException.class);
     }
 
@@ -85,21 +90,20 @@ class MinioImageStorageTest {
     void translatesLoadFailure() throws Exception {
         doThrow(new RuntimeException("minio down")).when(minioClient).statObject(any(StatObjectArgs.class));
 
-        assertThatThrownBy(() -> storage.load("shops/a/logo"))
-                .isInstanceOf(StorageUnavailableException.class);
+        assertThatThrownBy(() -> storage.load("shops/a/logo")).isInstanceOf(StorageUnavailableException.class);
     }
 
     @Test
-    void deletesLogoObject() throws Exception {
+    void deletesLogo() throws Exception {
         storage.delete("shops/a/logo");
 
         verify(minioClient).removeObject(any(RemoveObjectArgs.class));
     }
 
     @Test
-    void deleteIsBestEffortWhenStorageFails() throws Exception {
+    void ignoresDeleteFailure() throws Exception {
         doThrow(new RuntimeException("minio down")).when(minioClient).removeObject(any(RemoveObjectArgs.class));
 
-        assertThatCode(() -> storage.delete("shops/a/logo")).doesNotThrowAnyException();
+        storage.delete("shops/a/logo");
     }
 }

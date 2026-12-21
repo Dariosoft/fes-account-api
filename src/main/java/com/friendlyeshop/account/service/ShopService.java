@@ -27,14 +27,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class ShopService {
-    private static final long MAX_LOGO_BYTES = 2_097_152L;
+    private static final long MAX_LOGO_BYTES = 10_485_760L;
 
     private static final Set<String> ALLOWED_LOGO_TYPES =
             Set.of("image/png", "image/jpeg", "image/jpg", "image/webp");
 
     private static final String INVALID_LOGO_TYPE_MESSAGE = "El logo debe ser una imagen PNG, JPG o WebP.";
 
-    private static final String INVALID_LOGO_SIZE_MESSAGE = "El logo no puede superar los 2 MB.";
+    private static final String INVALID_LOGO_SIZE_MESSAGE = "El logo no puede superar los 10 MB.";
 
     private static final String LOGO_CONFLICT_MESSAGE =
             "No puedes subir un logo y quitarlo en la misma operación.";

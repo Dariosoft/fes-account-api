@@ -11,12 +11,12 @@ import org.springframework.core.io.ClassPathResource;
 class MultipartConfigurationTest {
 
     @Test
-    void limitsTheLogoFileToTwoMegabytes() throws IOException {
+    void limitsTheLogoFileToTenMegabytes() throws IOException {
         YamlPropertySourceLoader loader = new YamlPropertySourceLoader();
         List<PropertySource<?>> sources = loader.load("application", new ClassPathResource("application.yaml"));
         PropertySource<?> source = sources.get(0);
 
-        assertThat(source.getProperty("spring.servlet.multipart.max-file-size")).isEqualTo("2MB");
-        assertThat(source.getProperty("spring.servlet.multipart.max-request-size")).isEqualTo("10MB");
+        assertThat(source.getProperty("spring.servlet.multipart.max-file-size")).isEqualTo("10MB");
+        assertThat(source.getProperty("spring.servlet.multipart.max-request-size")).isEqualTo("12MB");
     }
 }

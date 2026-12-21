@@ -54,7 +54,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class AccountShopAcceptanceTest {
     private static final byte[] LOGO_BYTES = "logo-bytes".getBytes();
 
-    private static final int MAX_LOGO_BYTES = 2_097_152;
+    private static final int MAX_LOGO_BYTES = 10_485_760;
 
     @Container
     @ServiceConnection
@@ -241,7 +241,7 @@ class AccountShopAcceptanceTest {
                         .file(logoFile("image/png", MAX_LOGO_BYTES + 1)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.message").value("El logo no puede superar los 2 MB."));
+                .andExpect(jsonPath("$.message").value("El logo no puede superar los 10 MB."));
 
         Shop shop = shopRepository.findByAccountId(seller.getId()).orElseThrow();
         assertThat(shop.getName()).isEqualTo("Tienda base");

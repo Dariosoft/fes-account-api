@@ -18,7 +18,7 @@ public class GlobalExceptionHandler {
 
     static final String STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE";
 
-    static final String LOGO_TOO_LARGE_MESSAGE = "El logo no puede superar los 2 MB.";
+    static final String LOGO_TOO_LARGE_MESSAGE = "El logo no puede superar los 10 MB.";
 
     @ExceptionHandler(NotAuthenticatedException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
