@@ -68,6 +68,14 @@ class ShopExceptionHandlerTest {
     }
 
     @Test
+    void mapsMissingShopLinkTo404() throws Exception {
+        mockMvc.perform(get("/probe/shop-link-missing"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("La tienda indicada no existe."));
+    }
+
+    @Test
     void mapsInvalidBodyTo400WithSpanishMessage() throws Exception {
         mockMvc.perform(post("/probe/validate")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -146,6 +154,11 @@ class ShopExceptionHandlerTest {
         @GetMapping("/probe/logo-missing")
         public void logoMissing() {
             throw ShopNotFoundException.logoMissing();
+        }
+
+        @GetMapping("/probe/shop-link-missing")
+        public void shopLinkMissing() {
+            throw ShopNotFoundException.shopLinkMissing();
         }
 
         @GetMapping("/probe/invalid-image")

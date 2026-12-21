@@ -18,6 +18,7 @@ import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.Shop;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
+import com.friendlyeshop.account.model.dto.in.ShopIdentityDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.SessionRepository;
@@ -82,28 +83,39 @@ class AccountShopAcceptanceTest {
     }
 
     @Test
-    void sellerCustomizesShopAndAnonymousVisitorReadsTheSameVisualFields() throws Exception {
+    void sellerCreatesAndUpdatesShopAndAnonymousVisitorsUsePublicLinks() throws Exception {
         Account seller = seedAccount("seller-sub", "seller@example.com", "Seller");
         Cookie cookie = seedSession(seller);
         stubStorage();
 
-        mockMvc.perform(shopForm(cookie, "Tienda de Ada")
+        MvcResult createResult = mockMvc.perform(shopForm(cookie, "Tienda de Ada")
                         .param("description", "Cosas bonitas")
+                        .param("publicId", "!!!!")
                         .file(logoFile("image/png", 8)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerAccountId").value(seller.getId().toString()))
+                .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"))
                 .andExpect(jsonPath("$.description").value("Cosas bonitas"))
                 .andExpect(jsonPath("$.theme.headerBackground").value("#111111"))
                 .andExpect(jsonPath("$.theme.primary").value("#333333"))
                 .andExpect(jsonPath("$.logoUrl").value(
-                        "http://api.example.test/accounts/shops/" + seller.getId() + "/image"));
+                        "http://api.example.test/accounts/shops/" + seller.getId() + "/image"))
+                .andReturn();
 
         assertThat(shopRepository.count()).isEqualTo(1);
         Shop saved = shopRepository.findByAccountId(seller.getId()).orElseThrow();
         assertThat(saved.hasLogo()).isTrue();
+        assertThat(saved.getPublicId()).matches("^[A-Za-z0-9]{4}$").isNotEqualTo("!!!!");
+        assertThat(createResult.getResponse().getContentAsString())
+                .contains("\"publicId\":\"" + saved.getPublicId() + "\"");
+        String publicId = saved.getPublicId();
+        String oldLink = saved.getSlug() + "-" + publicId;
 
-        mockMvc.perform(shopForm(cookie, "Tienda nueva"))
+        mockMvc.perform(shopForm(cookie, "Tienda nueva").param("slug", "mi-marca"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("mi-marca"))
+                .andExpect(jsonPath("$.publicId").value(publicId))
                 .andExpect(jsonPath("$.name").value("Tienda nueva"))
                 .andExpect(jsonPath("$.logoUrl").value(
                         "http://api.example.test/accounts/shops/" + seller.getId() + "/image"));
@@ -111,38 +123,88 @@ class AccountShopAcceptanceTest {
         assertThat(shopRepository.count()).isEqualTo(1);
         Shop updated = shopRepository.findByAccountId(seller.getId()).orElseThrow();
         assertThat(updated.getName()).isEqualTo("Tienda nueva");
+        assertThat(updated.getSlug()).isEqualTo("mi-marca");
+        assertThat(updated.getPublicId()).isEqualTo(publicId);
         assertThat(updated.getLogoObjectKey()).isEqualTo(saved.getLogoObjectKey());
 
-        MvcResult publicResult = mockMvc.perform(get("/accounts/shops/{accountId}", seller.getId()))
+        MvcResult publicResult = mockMvc.perform(get("/accounts/shops/{shopSlug}", oldLink))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerAccountId").value(seller.getId().toString()))
+                .andExpect(jsonPath("$.slug").value("mi-marca"))
+                .andExpect(jsonPath("$.publicId").value(publicId))
                 .andExpect(jsonPath("$.name").value("Tienda nueva"))
                 .andExpect(jsonPath("$.theme.headerBorder").value("#222222"))
                 .andExpect(jsonPath("$.theme.componentBorder").value("#555555"))
                 .andExpect(jsonPath("$.logoUrl").value(
                         "http://api.example.test/accounts/shops/" + seller.getId() + "/image"))
                 .andReturn();
-        assertThat(publicResult.getResponse().getContentAsString()).doesNotContain("email");
+        String publicBody = publicResult.getResponse().getContentAsString();
+        assertThat(publicBody).doesNotContain("email").doesNotContain("password").doesNotContain("credentials");
 
-        mockMvc.perform(get("/accounts/shops/{accountId}/image", seller.getId()))
+        mockMvc.perform(get("/accounts/shops/{shopSlug}", publicId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerAccountId").value(seller.getId().toString()))
+                .andExpect(jsonPath("$.slug").value("mi-marca"))
+                .andExpect(jsonPath("$.publicId").value(publicId));
+
+        mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", seller.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sellerAccountId").value(seller.getId().toString()))
+                .andExpect(jsonPath("$.slug").value("mi-marca"))
+                .andExpect(jsonPath("$.publicId").value(publicId))
+                .andExpect(jsonPath("$.name").value("Tienda nueva"))
+                .andExpect(jsonPath("$.email").doesNotExist());
+
+        mockMvc.perform(get("/accounts/shops/{sellerAccountId}/image", seller.getId()))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/png"))
                 .andExpect(content().bytes(LOGO_BYTES));
 
         Account stranger = seedAccount("stranger-sub", "stranger@example.com", "Stranger");
-        mockMvc.perform(get("/accounts/shops/{accountId}", stranger.getId()))
+        mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", stranger.getId()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("Ese vendedor todavía no tiene tienda."));
 
-        mockMvc.perform(get("/accounts/shops/{accountId}", UUID.randomUUID()))
+        mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", UUID.randomUUID()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error").value("ACCOUNT_NOT_FOUND"));
+                .andExpect(jsonPath("$.error").value("ACCOUNT_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("La cuenta indicada no existe."));
+
+        mockMvc.perform(get("/accounts/shops/{shopSlug}", seller.getId()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("La tienda indicada no existe."));
+
+        mockMvc.perform(get("/accounts/shops/{shopSlug}", "abc"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"));
 
         mockMvc.perform(shopFormWithoutCookie("Intruso"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
 
+        mockMvc.perform(shopForm(cookie, "Tienda nueva").param("slug", "admin"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("Ese slug está reservado. Elegí otro."));
+
+        mockMvc.perform(shopForm(cookie, "Tienda nueva").param("publicId", "!!!!"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value(
+                        "El identificador público de la tienda no se puede cambiar."));
+
+        Shop unchanged = shopRepository.findByAccountId(seller.getId()).orElseThrow();
+        assertThat(unchanged.getSlug()).isEqualTo("mi-marca");
         assertThat(shopRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void actuatorHealthRemainsAvailableWithoutSession() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 
     @Test
@@ -213,9 +275,9 @@ class AccountShopAcceptanceTest {
     @Test
     void shopWithoutCustomizationReturnsDefaultColorsAndNoLogo() throws Exception {
         Account seller = seedAccount("default-sub", "default@example.com", "Seller");
-        shopRepository.save(Shop.open(seller.getId(), new ShopDetails("Básica", null), Instant.now()));
+        shopRepository.save(openShop(seller.getId(), new ShopDetails("Básica", null)));
 
-        mockMvc.perform(get("/accounts/shops/{accountId}", seller.getId()))
+        mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", seller.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.theme.headerBackground").value("#f8f6f3"))
                 .andExpect(jsonPath("$.theme.headerBorder").value("#3f3a35"))
@@ -229,8 +291,8 @@ class AccountShopAcceptanceTest {
     void anotherAccountCannotModifyTheSellersShop() throws Exception {
         Account seller = seedAccount("owner-sub", "owner@example.com", "Owner");
         seedSession(seller);
-        shopRepository.save(Shop.open(
-                seller.getId(), new ShopDetails("Tienda del dueño", "Original"), Instant.now()));
+        shopRepository.save(openShop(
+                seller.getId(), new ShopDetails("Tienda del dueño", "Original")));
 
         Account other = seedAccount("other-sub", "other@example.com", "Other");
         Cookie otherCookie = seedSession(other);
@@ -242,6 +304,11 @@ class AccountShopAcceptanceTest {
         assertThat(sellerShop.getName()).isEqualTo("Tienda del dueño");
         assertThat(sellerShop.getDescription()).isEqualTo("Original");
         assertThat(shopRepository.count()).isEqualTo(2);
+    }
+
+    private static Shop openShop(UUID accountId, ShopDetails details) {
+        String publicId = UUID.randomUUID().toString().replace("-", "").substring(0, 4).toUpperCase();
+        return Shop.open(accountId, details, ShopIdentityDetails.from("tienda", publicId), Instant.now());
     }
 
     private void stubStorage() {

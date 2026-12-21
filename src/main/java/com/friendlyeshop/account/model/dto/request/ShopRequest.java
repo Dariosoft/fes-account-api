@@ -13,6 +13,8 @@ public record ShopRequest(
                 message = "El nombre de la tienda no puede superar los " + Shop.NAME_MAX_LENGTH + " caracteres.")
         String name,
         String description,
+        String slug,
+        String publicId,
         @NotBlank(message = "El color de cabecera es obligatorio.")
         @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color de cabecera debe tener el formato #rrggbb.")
@@ -36,9 +38,24 @@ public record ShopRequest(
         MultipartFile logo,
         Boolean removeLogo) {
 
+    public ShopRequest(
+            String name,
+            String description,
+            String headerBackground,
+            String headerBorder,
+            String primary,
+            String accent,
+            String componentBorder,
+            MultipartFile logo,
+            Boolean removeLogo) {
+        this(name, description, null, null, headerBackground, headerBorder, primary, accent,
+                componentBorder, logo, removeLogo);
+    }
+
     public ShopRequest {
         name = strip(name);
         description = strip(description);
+        slug = strip(slug);
         headerBackground = strip(headerBackground);
         headerBorder = strip(headerBorder);
         primary = strip(primary);
