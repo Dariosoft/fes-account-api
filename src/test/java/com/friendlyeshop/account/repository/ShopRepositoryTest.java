@@ -85,10 +85,10 @@ class ShopRepositoryTest {
 
         Shop found = shopRepository.findByAccountId(accountId).orElseThrow();
         assertThat(found.getTheme().getHeaderBackground()).isEqualTo("#111111");
-        assertThat(found.getTheme().getHeaderBorder()).isEqualTo("#222222");
+        assertThat(found.getTheme().getBackgroundColor()).isEqualTo("#222222");
         assertThat(found.getTheme().getPrimaryColor()).isEqualTo("#333333");
-        assertThat(found.getTheme().getAccentColor()).isEqualTo("#444444");
-        assertThat(found.getTheme().getComponentBorder()).isEqualTo("#555555");
+        assertThat(found.getTheme().getHighlightColor()).isEqualTo("#444444");
+        assertThat(found.getTheme().getCardColor()).isEqualTo("#555555");
         assertThat(found.getLogoObjectKey()).isEqualTo("shops/" + shop.getId() + "/logo");
     }
 

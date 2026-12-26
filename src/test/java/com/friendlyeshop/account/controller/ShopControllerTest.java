@@ -147,7 +147,7 @@ class ShopControllerTest {
                 .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
                 .andExpect(jsonPath("$.publicId").value("aB3x"))
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"))
-                .andExpect(jsonPath("$.theme.componentBorder").value("#555555"))
+                .andExpect(jsonPath("$.theme.card").value("#555555"))
                 .andExpect(jsonPath("$.email").doesNotExist());
     }
 
@@ -366,10 +366,10 @@ class ShopControllerTest {
     private static MockMultipartHttpServletRequestBuilder shopForm(String name, String headerBackground) {
         MockMultipartHttpServletRequestBuilder builder = multipart(HttpMethod.PUT, "/accounts/shop")
                 .param("headerBackground", headerBackground)
-                .param("headerBorder", "#222222")
+                .param("background", "#222222")
                 .param("primary", "#333333")
-                .param("accent", "#444444")
-                .param("componentBorder", "#555555");
+                .param("highlight", "#444444")
+                .param("card", "#555555");
         if (name != null) {
             builder.param("name", name);
         }

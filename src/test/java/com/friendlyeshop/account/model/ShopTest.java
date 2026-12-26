@@ -49,10 +49,10 @@ class ShopTest {
         Shop shop = Shop.open(ACCOUNT_ID, new ShopDetails("Tienda", null, THEME, null, false), IDENTITY, NOW);
 
         assertThat(shop.getTheme().getHeaderBackground()).isEqualTo("#111111");
-        assertThat(shop.getTheme().getHeaderBorder()).isEqualTo("#222222");
+        assertThat(shop.getTheme().getBackgroundColor()).isEqualTo("#222222");
         assertThat(shop.getTheme().getPrimaryColor()).isEqualTo("#333333");
-        assertThat(shop.getTheme().getAccentColor()).isEqualTo("#444444");
-        assertThat(shop.getTheme().getComponentBorder()).isEqualTo("#555555");
+        assertThat(shop.getTheme().getHighlightColor()).isEqualTo("#444444");
+        assertThat(shop.getTheme().getCardColor()).isEqualTo("#555555");
     }
 
     @Test
@@ -60,19 +60,19 @@ class ShopTest {
         Shop shop = Shop.open(ACCOUNT_ID, new ShopDetails("Tienda", null), IDENTITY, NOW);
 
         assertThat(shop.getTheme().getHeaderBackground()).isEqualTo(ShopTheme.DEFAULT_HEADER_BACKGROUND);
-        assertThat(shop.getTheme().getHeaderBorder()).isEqualTo(ShopTheme.DEFAULT_HEADER_BORDER);
+        assertThat(shop.getTheme().getBackgroundColor()).isEqualTo(ShopTheme.DEFAULT_BACKGROUND);
         assertThat(shop.getTheme().getPrimaryColor()).isEqualTo(ShopTheme.DEFAULT_PRIMARY);
-        assertThat(shop.getTheme().getAccentColor()).isEqualTo(ShopTheme.DEFAULT_ACCENT);
-        assertThat(shop.getTheme().getComponentBorder()).isEqualTo(ShopTheme.DEFAULT_COMPONENT_BORDER);
+        assertThat(shop.getTheme().getHighlightColor()).isEqualTo(ShopTheme.DEFAULT_HIGHLIGHT);
+        assertThat(shop.getTheme().getCardColor()).isEqualTo(ShopTheme.DEFAULT_CARD);
     }
 
     @Test
     void exposesDefaultColorValues() {
         assertThat(ShopTheme.DEFAULT_HEADER_BACKGROUND).isEqualTo("#f8f6f3");
-        assertThat(ShopTheme.DEFAULT_HEADER_BORDER).isEqualTo("#3f3a35");
+        assertThat(ShopTheme.DEFAULT_BACKGROUND).isEqualTo("#3f3a35");
         assertThat(ShopTheme.DEFAULT_PRIMARY).isEqualTo("#5b544e");
-        assertThat(ShopTheme.DEFAULT_ACCENT).isEqualTo("#bd7228");
-        assertThat(ShopTheme.DEFAULT_COMPONENT_BORDER).isEqualTo("#d9d3cd");
+        assertThat(ShopTheme.DEFAULT_HIGHLIGHT).isEqualTo("#bd7228");
+        assertThat(ShopTheme.DEFAULT_CARD).isEqualTo("#d9d3cd");
         assertThat(ShopTheme.HEX_COLOR_PATTERN).isEqualTo("^#[0-9a-fA-F]{6}$");
     }
 

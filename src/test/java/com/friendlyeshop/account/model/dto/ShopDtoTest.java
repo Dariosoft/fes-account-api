@@ -39,8 +39,8 @@ class ShopDtoTest {
         assertThat(json).isEqualTo("{\"sellerAccountId\":\"11111111-1111-1111-1111-111111111111\","
                 + "\"slug\":\"tienda\",\"publicId\":\"aB3x\","
                 + "\"name\":\"Tienda de Ada\",\"description\":null,"
-                + "\"theme\":{\"headerBackground\":\"#f8f6f3\",\"headerBorder\":\"#3f3a35\","
-                + "\"primary\":\"#5b544e\",\"accent\":\"#bd7228\",\"componentBorder\":\"#d9d3cd\"},"
+                + "\"theme\":{\"headerBackground\":\"#f8f6f3\",\"background\":\"#3f3a35\","
+                + "\"primary\":\"#5b544e\",\"highlight\":\"#bd7228\",\"card\":\"#d9d3cd\"},"
                 + "\"logoUrl\":null}");
         assertThat(json).doesNotContain("email");
         assertThat(json).doesNotContain("password");
@@ -66,7 +66,7 @@ class ShopDtoTest {
         assertThat(response).hasNoNullFieldsOrProperties();
         assertThat(ShopThemeResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
-                .containsExactly("headerBackground", "headerBorder", "primary", "accent", "componentBorder");
+                .containsExactly("headerBackground", "background", "primary", "highlight", "card");
     }
 
     @Test
@@ -79,7 +79,7 @@ class ShopDtoTest {
         assertThat(request.name()).isEqualTo("Tienda");
         assertThat(request.description()).isEqualTo("Descripción");
         assertThat(request.headerBackground()).isEqualTo("#aaaaaa");
-        assertThat(request.componentBorder()).isEqualTo("#eeeeee");
+        assertThat(request.card()).isEqualTo("#eeeeee");
     }
 
     @Test
@@ -133,7 +133,7 @@ class ShopDtoTest {
     void themeDetailsExposeOnlyTheFiveThemeColors() {
         assertThat(ShopThemeDetails.class.getRecordComponents())
                 .extracting(component -> component.getName())
-                .containsExactly("headerBackground", "headerBorder", "primary", "accent", "componentBorder");
+                .containsExactly("headerBackground", "background", "primary", "highlight", "card");
     }
 
     @Test
@@ -143,10 +143,10 @@ class ShopDtoTest {
         ShopThemeDetails theme = ShopThemeDetails.from(request);
 
         assertThat(theme.headerBackground()).isEqualTo("#010101");
-        assertThat(theme.headerBorder()).isEqualTo("#222222");
+        assertThat(theme.background()).isEqualTo("#222222");
         assertThat(theme.primary()).isEqualTo("#333333");
-        assertThat(theme.accent()).isEqualTo("#444444");
-        assertThat(theme.componentBorder()).isEqualTo("#555555");
+        assertThat(theme.highlight()).isEqualTo("#444444");
+        assertThat(theme.card()).isEqualTo("#555555");
     }
 
     @Test
