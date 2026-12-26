@@ -330,8 +330,8 @@ class ShopServiceTest {
         assertThat(response.sellerAccountId()).isEqualTo(ACCOUNT_ID);
         assertThat(response.slug()).isEqualTo("tienda");
         assertThat(response.publicId()).isEqualTo("aB3x");
-        assertThat(response.theme().headerBorder()).isEqualTo("#222222");
-        assertThat(response.theme().componentBorder()).isEqualTo("#555555");
+        assertThat(response.theme().background()).isEqualTo("#222222");
+        assertThat(response.theme().card()).isEqualTo("#555555");
         assertThat(ShopResponse.class.getRecordComponents())
                 .extracting(component -> component.getName())
                 .containsExactly("sellerAccountId", "slug", "publicId", "name", "description", "theme", "logoUrl");

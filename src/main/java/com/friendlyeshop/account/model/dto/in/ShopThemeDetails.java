@@ -4,18 +4,18 @@ import com.friendlyeshop.account.model.dto.request.ShopRequest;
 
 public record ShopThemeDetails(
         String headerBackground,
-        String headerBorder,
+        String background,
         String primary,
-        String accent,
-        String componentBorder) {
+        String highlight,
+        String card) {
 
     public static ShopThemeDetails from(ShopRequest request) {
         return new ShopThemeDetails(
                 strip(request.headerBackground()),
-                strip(request.headerBorder()),
+                strip(request.background()),
                 strip(request.primary()),
-                strip(request.accent()),
-                strip(request.componentBorder()));
+                strip(request.highlight()),
+                strip(request.card()));
     }
 
     private static String strip(String value) {

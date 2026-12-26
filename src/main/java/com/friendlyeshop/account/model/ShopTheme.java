@@ -20,13 +20,13 @@ public class ShopTheme {
 
     public static final String DEFAULT_HEADER_BACKGROUND = "#f8f6f3";
 
-    public static final String DEFAULT_HEADER_BORDER = "#3f3a35";
+    public static final String DEFAULT_BACKGROUND = "#3f3a35";
 
     public static final String DEFAULT_PRIMARY = "#5b544e";
 
-    public static final String DEFAULT_ACCENT = "#bd7228";
+    public static final String DEFAULT_HIGHLIGHT = "#bd7228";
 
-    public static final String DEFAULT_COMPONENT_BORDER = "#d9d3cd";
+    public static final String DEFAULT_CARD = "#d9d3cd";
 
     @Id
     private UUID id;
@@ -38,17 +38,17 @@ public class ShopTheme {
     @Column(name = "header_background", nullable = false, length = 7)
     private String headerBackground;
 
-    @Column(name = "header_border", nullable = false, length = 7)
-    private String headerBorder;
+    @Column(name = "background_color", nullable = false, length = 7)
+    private String backgroundColor;
 
     @Column(name = "primary_color", nullable = false, length = 7)
     private String primaryColor;
 
-    @Column(name = "accent_color", nullable = false, length = 7)
-    private String accentColor;
+    @Column(name = "highlight_color", nullable = false, length = 7)
+    private String highlightColor;
 
-    @Column(name = "component_border", nullable = false, length = 7)
-    private String componentBorder;
+    @Column(name = "card_color", nullable = false, length = 7)
+    private String cardColor;
 
     protected ShopTheme() {
     }
@@ -68,17 +68,17 @@ public class ShopTheme {
     private void apply(ShopThemeDetails details) {
         if (details == null) {
             this.headerBackground = DEFAULT_HEADER_BACKGROUND;
-            this.headerBorder = DEFAULT_HEADER_BORDER;
+            this.backgroundColor = DEFAULT_BACKGROUND;
             this.primaryColor = DEFAULT_PRIMARY;
-            this.accentColor = DEFAULT_ACCENT;
-            this.componentBorder = DEFAULT_COMPONENT_BORDER;
+            this.highlightColor = DEFAULT_HIGHLIGHT;
+            this.cardColor = DEFAULT_CARD;
             return;
         }
         this.headerBackground = normalizeColor(details.headerBackground(), DEFAULT_HEADER_BACKGROUND);
-        this.headerBorder = normalizeColor(details.headerBorder(), DEFAULT_HEADER_BORDER);
+        this.backgroundColor = normalizeColor(details.background(), DEFAULT_BACKGROUND);
         this.primaryColor = normalizeColor(details.primary(), DEFAULT_PRIMARY);
-        this.accentColor = normalizeColor(details.accent(), DEFAULT_ACCENT);
-        this.componentBorder = normalizeColor(details.componentBorder(), DEFAULT_COMPONENT_BORDER);
+        this.highlightColor = normalizeColor(details.highlight(), DEFAULT_HIGHLIGHT);
+        this.cardColor = normalizeColor(details.card(), DEFAULT_CARD);
     }
 
     private static String normalizeColor(String value, String fallback) {

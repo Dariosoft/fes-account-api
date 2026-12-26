@@ -19,22 +19,22 @@ public record ShopRequest(
         @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color de cabecera debe tener el formato #rrggbb.")
         String headerBackground,
-        @NotBlank(message = "El color del borde de cabecera es obligatorio.")
+        @NotBlank(message = "El color de fondo es obligatorio.")
         @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
-                message = "El color del borde de cabecera debe tener el formato #rrggbb.")
-        String headerBorder,
+                message = "El color de fondo debe tener el formato #rrggbb.")
+        String background,
         @NotBlank(message = "El color primario es obligatorio.")
         @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
                 message = "El color primario debe tener el formato #rrggbb.")
         String primary,
-        @NotBlank(message = "El color de acento es obligatorio.")
+        @NotBlank(message = "El color destacado es obligatorio.")
         @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
-                message = "El color de acento debe tener el formato #rrggbb.")
-        String accent,
-        @NotBlank(message = "El color del borde de componentes es obligatorio.")
+                message = "El color destacado debe tener el formato #rrggbb.")
+        String highlight,
+        @NotBlank(message = "El color de tarjetas es obligatorio.")
         @Pattern(regexp = ShopTheme.HEX_COLOR_PATTERN,
-                message = "El color del borde de componentes debe tener el formato #rrggbb.")
-        String componentBorder,
+                message = "El color de tarjetas debe tener el formato #rrggbb.")
+        String card,
         MultipartFile logo,
         Boolean removeLogo) {
 
@@ -42,14 +42,14 @@ public record ShopRequest(
             String name,
             String description,
             String headerBackground,
-            String headerBorder,
+            String background,
             String primary,
-            String accent,
-            String componentBorder,
+            String highlight,
+            String card,
             MultipartFile logo,
             Boolean removeLogo) {
-        this(name, description, null, null, headerBackground, headerBorder, primary, accent,
-                componentBorder, logo, removeLogo);
+        this(name, description, null, null, headerBackground, background, primary, highlight,
+                card, logo, removeLogo);
     }
 
     public ShopRequest {
@@ -57,10 +57,10 @@ public record ShopRequest(
         description = strip(description);
         slug = strip(slug);
         headerBackground = strip(headerBackground);
-        headerBorder = strip(headerBorder);
+        background = strip(background);
         primary = strip(primary);
-        accent = strip(accent);
-        componentBorder = strip(componentBorder);
+        highlight = strip(highlight);
+        card = strip(card);
     }
 
     private static String strip(String value) {

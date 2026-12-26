@@ -133,8 +133,8 @@ class AccountShopAcceptanceTest {
                 .andExpect(jsonPath("$.slug").value("mi-marca"))
                 .andExpect(jsonPath("$.publicId").value(publicId))
                 .andExpect(jsonPath("$.name").value("Tienda nueva"))
-                .andExpect(jsonPath("$.theme.headerBorder").value("#222222"))
-                .andExpect(jsonPath("$.theme.componentBorder").value("#555555"))
+                .andExpect(jsonPath("$.theme.background").value("#222222"))
+                .andExpect(jsonPath("$.theme.card").value("#555555"))
                 .andExpect(jsonPath("$.logoUrl").value(
                         "http://api.example.test/accounts/shops/" + seller.getId() + "/image"))
                 .andReturn();
@@ -280,10 +280,10 @@ class AccountShopAcceptanceTest {
         mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", seller.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.theme.headerBackground").value("#f8f6f3"))
-                .andExpect(jsonPath("$.theme.headerBorder").value("#3f3a35"))
+                .andExpect(jsonPath("$.theme.background").value("#3f3a35"))
                 .andExpect(jsonPath("$.theme.primary").value("#5b544e"))
-                .andExpect(jsonPath("$.theme.accent").value("#bd7228"))
-                .andExpect(jsonPath("$.theme.componentBorder").value("#d9d3cd"))
+                .andExpect(jsonPath("$.theme.highlight").value("#bd7228"))
+                .andExpect(jsonPath("$.theme.card").value("#d9d3cd"))
                 .andExpect(jsonPath("$.logoUrl").value(nullValue()));
     }
 
@@ -340,9 +340,9 @@ class AccountShopAcceptanceTest {
         return multipart(HttpMethod.PUT, "/accounts/shop")
                 .param("name", name)
                 .param("headerBackground", "#111111")
-                .param("headerBorder", "#222222")
+                .param("background", "#222222")
                 .param("primary", "#333333")
-                .param("accent", "#444444")
-                .param("componentBorder", "#555555");
+                .param("highlight", "#444444")
+                .param("card", "#555555");
     }
 }

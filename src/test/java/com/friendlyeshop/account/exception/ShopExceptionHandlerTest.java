@@ -80,8 +80,8 @@ class ShopExceptionHandlerTest {
         mockMvc.perform(post("/probe/validate")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"   \",\"headerBackground\":\"#111111\","
-                                + "\"headerBorder\":\"#222222\",\"primary\":\"#333333\","
-                                + "\"accent\":\"#444444\",\"componentBorder\":\"#555555\"}"))
+                                + "\"background\":\"#222222\",\"primary\":\"#333333\","
+                                + "\"highlight\":\"#444444\",\"card\":\"#555555\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("El nombre de la tienda es obligatorio."));
