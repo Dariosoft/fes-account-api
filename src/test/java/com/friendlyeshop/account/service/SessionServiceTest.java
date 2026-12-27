@@ -11,6 +11,7 @@ import com.friendlyeshop.account.model.dto.out.SessionResponse;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.SessionRepository;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class SessionServiceTest {
     @Test
     void returnsAccountWhenSessionIsValid() {
         Instant now = Instant.now();
-        Account account = Account.open("sub", "ada@example.com", "Ada", now);
+        Account account = Account.openGoogle("sub", "ada@example.com", "Ada", now);
         Session session = Session.open(account.getId(), now);
         when(sessionRepository.findById(session.getId())).thenReturn(Optional.of(session));
         when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
@@ -54,6 +55,34 @@ class SessionServiceTest {
         assertThat(response.id()).isEqualTo(account.getId());
         assertThat(response.email()).isEqualTo("ada@example.com");
         assertThat(response.name()).isEqualTo("Ada");
+    }
+
+    @Test
+    void openCreatesAndSavesAThirtyDaySession() {
+        UUID accountId = UUID.randomUUID();
+        when(sessionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Session session = sessionService.open(accountId);
+
+        assertThat(session.getAccountId()).isEqualTo(accountId);
+        assertThat(session.getExpiresAt()).isEqualTo(session.getCreatedAt().plus(30, ChronoUnit.DAYS));
+        assertThat(session.isValid(session.getCreatedAt().plusSeconds(1))).isTrue();
+        verify(sessionRepository).save(session);
+    }
+
+    @Test
+    void readComposesNameFromFirstNameAndLastName() {
+        Instant now = Instant.now();
+        Account account = Account.openManual(
+                "ada@example.com", "hash", "Ada", "Lovelace", null, now);
+        Session session = Session.open(account.getId(), now);
+        when(sessionRepository.findById(session.getId())).thenReturn(Optional.of(session));
+        when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
+
+        SessionResponse response = sessionService.read(session.getId());
+
+        assertThat(response.authenticated()).isTrue();
+        assertThat(response.name()).isEqualTo("Ada Lovelace");
     }
 
     @Test

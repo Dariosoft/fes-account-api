@@ -9,32 +9,83 @@ class AccountTest {
     private static final Instant NOW = Instant.parse("2026-09-26T12:00:00Z");
 
     @Test
-    void openAssignsOneIdentityForTheGoogleSubject() {
-        Account account = Account.open("google-sub-1", "a@example.com", "Ada", NOW);
+    void openManualCreatesAnUnverifiedAccountWithoutGoogleSubject() {
+        Account account = Account.openManual(
+                "ada@example.com", "bcrypt-hash", "Ada", "Lovelace", "+54 11 5555", NOW);
 
         assertThat(account.getId()).isNotNull();
-        assertThat(account.getGoogleSub()).isEqualTo("google-sub-1");
-        assertThat(account.getEmail()).isEqualTo("a@example.com");
-        assertThat(account.getDisplayName()).isEqualTo("Ada");
+        assertThat(account.getGoogleSub()).isNull();
+        assertThat(account.getEmail()).isEqualTo("ada@example.com");
+        assertThat(account.getPasswordHash()).isEqualTo("bcrypt-hash");
+        assertThat(account.getFirstName()).isEqualTo("Ada");
+        assertThat(account.getLastName()).isEqualTo("Lovelace");
+        assertThat(account.getPhone()).isEqualTo("+54 11 5555");
+        assertThat(account.isEmailVerified()).isFalse();
+        assertThat(account.getRole()).isEqualTo("USER");
         assertThat(account.getCreatedAt()).isEqualTo(NOW);
         assertThat(account.getUpdatedAt()).isEqualTo(NOW);
     }
 
     @Test
-    void updateProfileChangesEmailAndNameAndKeepsTheGoogleSubject() {
-        Account account = Account.open("sub", "old@example.com", "Old", NOW);
+    void openGoogleCreatesAVerifiedAccountWithNullLastName() {
+        Account account = Account.openGoogle("google-sub-1", "ada@example.com", "Ada Lovelace", NOW);
 
-        account.updateProfile("new@example.com", "New", NOW.plusSeconds(60));
-
-        assertThat(account.getEmail()).isEqualTo("new@example.com");
-        assertThat(account.getDisplayName()).isEqualTo("New");
-        assertThat(account.getUpdatedAt()).isEqualTo(NOW.plusSeconds(60));
-        assertThat(account.getGoogleSub()).isEqualTo("sub");
+        assertThat(account.getGoogleSub()).isEqualTo("google-sub-1");
+        assertThat(account.getEmail()).isEqualTo("ada@example.com");
+        assertThat(account.getFirstName()).isEqualTo("Ada Lovelace");
+        assertThat(account.getLastName()).isNull();
+        assertThat(account.isEmailVerified()).isTrue();
     }
 
     @Test
-    void rejectsBlankGoogleSubject() {
-        assertThatThrownBy(() -> Account.open(" ", "a@example.com", "Ada", NOW))
+    void linkGoogleSetsTheSubjectAndVerifiesTheEmail() {
+        Account account = Account.openManual("ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+
+        account.linkGoogle("google-sub-1", NOW.plusSeconds(60));
+
+        assertThat(account.getGoogleSub()).isEqualTo("google-sub-1");
+        assertThat(account.isEmailVerified()).isTrue();
+        assertThat(account.getUpdatedAt()).isEqualTo(NOW.plusSeconds(60));
+    }
+
+    @Test
+    void verifyEmailMarksTheAccountAsVerified() {
+        Account account = Account.openManual("ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+
+        account.verifyEmail(NOW.plusSeconds(30));
+
+        assertThat(account.isEmailVerified()).isTrue();
+        assertThat(account.getUpdatedAt()).isEqualTo(NOW.plusSeconds(30));
+    }
+
+    @Test
+    void changePasswordReplacesTheHashAndKeepsTheGoogleSubject() {
+        Account account = Account.openGoogle("sub", "ada@example.com", "Ada", NOW);
+
+        account.changePassword("new-hash", NOW.plusSeconds(90));
+
+        assertThat(account.getPasswordHash()).isEqualTo("new-hash");
+        assertThat(account.getGoogleSub()).isEqualTo("sub");
+        assertThat(account.getUpdatedAt()).isEqualTo(NOW.plusSeconds(90));
+    }
+
+    @Test
+    void composeNameJoinsFirstNameAndLastNameWithoutExtraSpaces() {
+        Account withLastName = Account.openManual(
+                "ada@example.com", "hash", " Ada ", " Lovelace ", null, NOW);
+        Account withoutLastName = Account.openGoogle("sub", "ada@example.com", "Ada", NOW);
+
+        assertThat(withLastName.composeName()).isEqualTo("Ada Lovelace");
+        assertThat(withoutLastName.composeName()).isEqualTo("Ada");
+    }
+
+    @Test
+    void rejectsBlankRequiredValues() {
+        assertThatThrownBy(() -> Account.openGoogle(" ", "a@example.com", "Ada", NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Account.openManual("a@example.com", " ", "Ada", "Lovelace", null, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> Account.openManual("a@example.com", "hash", "Ada", " ", null, NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

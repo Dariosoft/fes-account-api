@@ -18,6 +18,20 @@ public class GlobalExceptionHandler {
 
     static final String STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE";
 
+    static final String EMAIL_ALREADY_EXISTS = "EMAIL_ALREADY_EXISTS";
+
+    static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
+
+    static final String EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
+
+    static final String INVALID_TOKEN = "INVALID_TOKEN";
+
+    static final String EXPIRED_TOKEN = "EXPIRED_TOKEN";
+
+    static final String ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND";
+
+    static final String OUTBOX_UNAVAILABLE = "OUTBOX_UNAVAILABLE";
+
     static final String LOGO_TOO_LARGE_MESSAGE = "El logo no puede superar los 10 MB.";
 
     @ExceptionHandler(NotAuthenticatedException.class)
@@ -30,6 +44,54 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ErrorResponse handleShopNotFound(ShopNotFoundException exception) {
         return ErrorResponse.from(exception.getError(), exception.getMessage());
+    }
+
+    @ExceptionHandler(EmailAlreadyExistsException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handleEmailAlreadyExists(EmailAlreadyExistsException exception) {
+        return ErrorResponse.from(EMAIL_ALREADY_EXISTS, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidAccountRequestException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleInvalidAccountRequest(InvalidAccountRequestException exception) {
+        return ErrorResponse.from(VALIDATION_ERROR, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ErrorResponse handleInvalidCredentials(InvalidCredentialsException exception) {
+        return ErrorResponse.from(INVALID_CREDENTIALS, exception.getMessage());
+    }
+
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResponse handleEmailNotVerified(EmailNotVerifiedException exception) {
+        return ErrorResponse.from(EMAIL_NOT_VERIFIED, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidTokenException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleInvalidToken(InvalidTokenException exception) {
+        return ErrorResponse.from(INVALID_TOKEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(ExpiredTokenException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleExpiredToken(ExpiredTokenException exception) {
+        return ErrorResponse.from(EXPIRED_TOKEN, exception.getMessage());
+    }
+
+    @ExceptionHandler(AccountNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse handleAccountNotFound(AccountNotFoundException exception) {
+        return ErrorResponse.from(ACCOUNT_NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(OutboxUnavailableException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public ErrorResponse handleOutboxUnavailable(OutboxUnavailableException exception) {
+        return ErrorResponse.from(OUTBOX_UNAVAILABLE, exception.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -18,14 +18,23 @@ public class Account {
     @Id
     private UUID id;
 
-    @Column(name = "google_sub", nullable = false, unique = true, length = 255)
+    @Column(name = "google_sub", unique = true, length = 255)
     private String googleSub;
 
     @Column(nullable = false, unique = true, length = 320)
     private String email;
 
-    @Column(name = "display_name", nullable = false, length = 320)
-    private String displayName;
+    @Column(name = "first_name", nullable = false, length = 320)
+    private String firstName;
+
+    @Column(name = "last_name", length = 80)
+    private String lastName;
+
+    @Column(length = 30)
+    private String phone;
+
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified;
 
     @Column(name = "password_hash")
     private String passwordHash;
@@ -42,23 +51,67 @@ public class Account {
     protected Account() {
     }
 
-    public static Account open(String googleSub, String email, String displayName, Instant now) {
+    public static Account openManual(
+            String email,
+            String passwordHash,
+            String firstName,
+            String lastName,
+            String phone,
+            Instant now) {
         Instant createdAt = Objects.requireNonNull(now, "now");
-        Account account = new Account();
-        account.id = UUID.randomUUID();
-        account.googleSub = requireText(googleSub, "googleSub");
-        account.email = requireText(email, "email");
-        account.displayName = requireText(displayName, "displayName");
-        account.role = DEFAULT_ROLE;
-        account.createdAt = createdAt;
-        account.updatedAt = createdAt;
+        Account account = baseAccount(email, firstName, createdAt);
+        account.passwordHash = requireText(passwordHash, "passwordHash");
+        account.lastName = requireText(lastName, "lastName");
+        account.phone = phone;
+        account.emailVerified = false;
         return account;
     }
 
-    public void updateProfile(String email, String displayName, Instant now) {
-        this.email = requireText(email, "email");
-        this.displayName = requireText(displayName, "displayName");
+    public static Account openGoogle(String googleSub, String email, String firstName, Instant now) {
+        Instant createdAt = Objects.requireNonNull(now, "now");
+        Account account = baseAccount(email, firstName, createdAt);
+        account.googleSub = requireText(googleSub, "googleSub");
+        account.emailVerified = true;
+        return account;
+    }
+
+    private static Account baseAccount(String email, String firstName, Instant now) {
+        Account account = new Account();
+        account.id = UUID.randomUUID();
+        account.email = requireText(email, "email");
+        account.firstName = requireText(firstName, "firstName");
+        account.role = DEFAULT_ROLE;
+        account.createdAt = now;
+        account.updatedAt = now;
+        return account;
+    }
+
+    public void linkGoogle(String googleSub, Instant now) {
+        this.googleSub = requireText(googleSub, "googleSub");
+        this.emailVerified = true;
         this.updatedAt = Objects.requireNonNull(now, "now");
+    }
+
+    public void verifyEmail(Instant now) {
+        this.emailVerified = true;
+        this.updatedAt = Objects.requireNonNull(now, "now");
+    }
+
+    public void changePassword(String passwordHash, Instant now) {
+        this.passwordHash = requireText(passwordHash, "passwordHash");
+        this.updatedAt = Objects.requireNonNull(now, "now");
+    }
+
+    public String composeName() {
+        String first = firstName == null ? "" : firstName.strip();
+        String last = lastName == null ? "" : lastName.strip();
+        if (last.isEmpty()) {
+            return first;
+        }
+        if (first.isEmpty()) {
+            return last;
+        }
+        return first + " " + last;
     }
 
     private static String requireText(String value, String name) {

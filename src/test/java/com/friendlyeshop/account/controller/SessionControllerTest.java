@@ -46,14 +46,14 @@ class SessionControllerTest {
         UUID accountId = UUID.fromString("22222222-2222-2222-2222-222222222222");
         UUID sessionId = UUID.fromString("11111111-1111-1111-1111-111111111111");
         when(sessionService.read(sessionId))
-                .thenReturn(SessionResponse.authenticated(accountId, "ada@example.com", "Ada"));
+                .thenReturn(SessionResponse.authenticated(accountId, "ada@example.com", "Ada Lovelace"));
 
         mockMvc.perform(get("/accounts/session").cookie(new Cookie("fes_session", sessionId.toString())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.authenticated").value(true))
                 .andExpect(jsonPath("$.id").value(accountId.toString()))
                 .andExpect(jsonPath("$.email").value("ada@example.com"))
-                .andExpect(jsonPath("$.name").value("Ada"));
+                .andExpect(jsonPath("$.name").value("Ada Lovelace"));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.friendlyeshop.account.service;
 
 import com.friendlyeshop.account.model.Account;
+import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.dto.out.SessionResponse;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.SessionRepository;
@@ -18,6 +19,11 @@ public class SessionService {
     public SessionService(SessionRepository sessionRepository, AccountRepository accountRepository) {
         this.sessionRepository = sessionRepository;
         this.accountRepository = accountRepository;
+    }
+
+    @Transactional
+    public Session open(UUID accountId) {
+        return sessionRepository.save(Session.open(accountId, Instant.now()));
     }
 
     @Transactional(readOnly = true)
@@ -44,6 +50,6 @@ public class SessionService {
     }
 
     private SessionResponse authenticated(Account account) {
-        return SessionResponse.authenticated(account.getId(), account.getEmail(), account.getDisplayName());
+        return SessionResponse.authenticated(account.getId(), account.getEmail(), account.composeName());
     }
 }

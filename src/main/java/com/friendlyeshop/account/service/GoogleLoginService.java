@@ -2,16 +2,15 @@ package com.friendlyeshop.account.service;
 
 import com.friendlyeshop.account.client.oauth.GoogleOAuthClient;
 import com.friendlyeshop.account.client.oauth.OAuthStateCodec;
-import com.friendlyeshop.account.config.AuthProperties;
 import com.friendlyeshop.account.constants.LoginRedirects;
 import com.friendlyeshop.account.constants.OAuthParameters;
 import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.Session;
-import com.friendlyeshop.account.model.dto.out.CompletedLoginResponse;
 import com.friendlyeshop.account.model.dto.in.GoogleProfileDetails;
+import com.friendlyeshop.account.model.dto.out.CompletedLoginResponse;
 import com.friendlyeshop.account.repository.AccountRepository;
-import com.friendlyeshop.account.repository.SessionRepository;
-import java.net.URI;
+import com.friendlyeshop.account.validation.EmailNormalizer;
+import com.friendlyeshop.account.validation.ReturnToValidator;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -20,27 +19,31 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 public class GoogleLoginService {
-    private final AuthProperties authProperties;
+    private final ReturnToValidator returnToValidator;
+
+    private final EmailNormalizer emailNormalizer;
 
     private final GoogleOAuthClient googleOAuthClient;
 
     private final AccountRepository accountRepository;
 
-    private final SessionRepository sessionRepository;
+    private final SessionService sessionService;
 
     public GoogleLoginService(
-            AuthProperties authProperties,
+            ReturnToValidator returnToValidator,
+            EmailNormalizer emailNormalizer,
             GoogleOAuthClient googleOAuthClient,
             AccountRepository accountRepository,
-            SessionRepository sessionRepository) {
-        this.authProperties = authProperties;
+            SessionService sessionService) {
+        this.returnToValidator = returnToValidator;
+        this.emailNormalizer = emailNormalizer;
         this.googleOAuthClient = googleOAuthClient;
         this.accountRepository = accountRepository;
-        this.sessionRepository = sessionRepository;
+        this.sessionService = sessionService;
     }
 
     public Optional<String> start(String returnTo) {
-        if (returnTo == null || returnTo.isBlank() || !isAllowedOrigin(returnTo)) {
+        if (!returnToValidator.isAllowed(returnTo)) {
             return Optional.empty();
         }
         return Optional.of(googleOAuthClient.authorizationUrl(OAuthStateCodec.encode(returnTo)));
@@ -57,44 +60,34 @@ public class GoogleLoginService {
         if (profile.isEmpty()) {
             return CompletedLoginResponse.failed(withLoginError(destination));
         }
-        Account account = saveAccount(profile.get());
-        Session session = Session.open(account.getId(), Instant.now());
-        sessionRepository.save(session);
+        Optional<Account> account = resolveAccount(profile.get());
+        if (account.isEmpty()) {
+            return CompletedLoginResponse.failed(withLoginError(destination));
+        }
+        Session session = sessionService.open(account.get().getId());
         return CompletedLoginResponse.opened(destination, session.getId());
     }
 
-    private Account saveAccount(GoogleProfileDetails profile) {
-        Instant now = Instant.now();
-        Optional<Account> existing = accountRepository.findByGoogleSub(profile.subject());
+    private Optional<Account> resolveAccount(GoogleProfileDetails profile) {
+        Optional<Account> linked = accountRepository.findByGoogleSub(profile.subject());
+        if (linked.isPresent()) {
+            return linked;
+        }
+        String email = emailNormalizer.normalize(profile.email());
+        Optional<Account> existing = accountRepository.findByEmail(email);
         if (existing.isPresent()) {
-            Account account = existing.get();
-            account.updateProfile(profile.email(), profile.name(), now);
-            return accountRepository.save(account);
+            return linkExisting(existing.get(), profile.subject());
         }
-        Account created = Account.open(profile.subject(), profile.email(), profile.name(), now);
-        return accountRepository.save(created);
+        Account created = Account.openGoogle(profile.subject(), email, profile.name(), Instant.now());
+        return Optional.of(accountRepository.save(created));
     }
 
-    private boolean isAllowedOrigin(String returnTo) {
-        String candidate = originOf(returnTo);
-        return candidate != null
-                && authProperties.getBrowserOrigins().stream()
-                        .map(this::originOf)
-                        .anyMatch(candidate::equals);
-    }
-
-    private String originOf(String url) {
-        try {
-            URI uri = URI.create(url);
-            if (uri.getScheme() == null || uri.getHost() == null) {
-                return null;
-            }
-            return uri.getPort() == -1
-                    ? uri.getScheme() + "://" + uri.getHost()
-                    : uri.getScheme() + "://" + uri.getHost() + ":" + uri.getPort();
-        } catch (IllegalArgumentException ex) {
-            return null;
+    private Optional<Account> linkExisting(Account account, String googleSub) {
+        if (account.getGoogleSub() != null) {
+            return Optional.empty();
         }
+        account.linkGoogle(googleSub, Instant.now());
+        return Optional.of(accountRepository.save(account));
     }
 
     private static String withLoginError(String returnTo) {

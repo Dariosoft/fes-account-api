@@ -35,7 +35,7 @@ class SessionRepositoryTest {
     @BeforeEach
     void seedAccount() {
         Instant now = Instant.parse("2026-09-26T12:00:00Z");
-        Account account = Account.open("session-sub", "session@example.com", "Session User", now);
+        Account account = Account.openGoogle("session-sub", "session@example.com", "Session User", now);
         accountId = accountRepository.save(account).getId();
     }
 

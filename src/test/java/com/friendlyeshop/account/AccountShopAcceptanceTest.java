@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -74,6 +75,9 @@ class AccountShopAcceptanceTest {
 
     @MockitoBean
     private ImageStorage imageStorage;
+
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
 
     @BeforeEach
     void cleanDatabase() {
@@ -320,7 +324,7 @@ class AccountShopAcceptanceTest {
     }
 
     private Account seedAccount(String googleSub, String email, String displayName) {
-        return accountRepository.save(Account.open(googleSub, email, displayName, Instant.now()));
+        return accountRepository.save(Account.openGoogle(googleSub, email, displayName, Instant.now()));
     }
 
     private Cookie seedSession(Account account) {

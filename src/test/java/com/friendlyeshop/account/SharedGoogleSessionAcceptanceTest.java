@@ -18,6 +18,7 @@ import java.util.Optional;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -51,6 +52,9 @@ class SharedGoogleSessionAcceptanceTest {
     @MockitoBean
     private GoogleOAuthClient googleOAuthClient;
 
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
+
     @BeforeEach
     void resetGoogle() {
         when(googleOAuthClient.exchangeCode(any()))
@@ -83,6 +87,10 @@ class SharedGoogleSessionAcceptanceTest {
         var first = accountRepository.findByGoogleSub("shared-sub").orElseThrow();
         var secondLoginAccount = accountRepository.findByGoogleSub("shared-sub").orElseThrow();
         assertThat(secondLoginAccount.getId()).isEqualTo(first.getId());
+        assertThat(first.getEmail()).isEqualTo("shared@example.com");
+        assertThat(first.getFirstName()).isEqualTo("Shared");
+        assertThat(first.getLastName()).isNull();
+        assertThat(first.isEmailVerified()).isTrue();
 
         mockMvc.perform(get("/accounts/session")
                         .cookie(sessionCookie)
