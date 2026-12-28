@@ -25,6 +25,7 @@ class ManualAccountMigrationTest {
     @Test
     void appliesV1ToV8BackfillsExistingAccountsAndDropsDisplayName() throws Exception {
         migrate("7");
+        assertThat(tables()).contains("sessions");
         UUID legacyId = insertLegacyAccount("  Legacy@Example.COM  ", "legacy-sub", "  Ada Lovelace  ");
         UUID legacyIdTwo = insertLegacyAccount("plain@example.com", "legacy-sub-2", "Grace");
 
@@ -49,7 +50,9 @@ class ManualAccountMigrationTest {
         assertThat(columns).containsKeys("last_name", "phone");
 
         Set<String> tables = tables();
-        assertThat(tables).contains("account_tokens", "email_outbox");
+        assertThat(tables).contains(
+                "account_tokens", "email_outbox", "spring_session", "spring_session_attributes");
+        assertThat(tables).doesNotContain("sessions");
         Set<String> tokenIndexes = indexNames("account_tokens");
         assertThat(tokenIndexes).anyMatch(index -> index.contains("account_tokens_account_type_idx"));
 

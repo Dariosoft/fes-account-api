@@ -1,6 +1,6 @@
 package com.friendlyeshop.account.service;
 
-import java.util.UUID;
+import com.friendlyeshop.account.model.Account;
 
-public record FlowResult(String returnTo, UUID sessionId) {
+public record FlowResult(String returnTo, Account account) {
 }

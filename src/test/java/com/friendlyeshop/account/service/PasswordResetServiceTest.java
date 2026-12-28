@@ -21,12 +21,10 @@ import com.friendlyeshop.account.messaging.outbox.EmailOutboxWriter;
 import com.friendlyeshop.account.messaging.rabbit.model.dto.AccountEmailVariables;
 import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.AccountToken;
-import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.enums.AccountTokenType;
 import com.friendlyeshop.account.model.enums.EmailTemplate;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.AccountTokenRepository;
-import com.friendlyeshop.account.repository.SessionRepository;
 import com.friendlyeshop.account.validation.EmailNormalizer;
 import com.friendlyeshop.account.validation.ReturnToValidator;
 import java.time.Instant;
@@ -62,9 +60,6 @@ class PasswordResetServiceTest {
     private AccountRepository accountRepository;
 
     @Mock
-    private SessionService sessionService;
-
-    @Mock
     private PasswordEncoder passwordEncoder;
 
     @Mock
@@ -74,9 +69,6 @@ class PasswordResetServiceTest {
     private EmailOutboxWriter emailOutboxWriter;
 
     @Mock
-    private SessionRepository sessionRepository;
-
-    @Mock
     private AccountTokenRepository accountTokenRepository;
 
     private PasswordResetService service() {
@@ -84,7 +76,15 @@ class PasswordResetServiceTest {
     }
 
     private PasswordResetService service(PasswordEncoder encoder) {
-        return service(encoder, sessionService);
+        return new PasswordResetService(
+                accountTokenService,
+                accountRepository,
+                encoder,
+                new PasswordPolicy(),
+                emailLinkBuilder,
+                emailOutboxWriter,
+                new EmailNormalizer(),
+                new ReturnToValidator(properties()));
     }
 
     @Test
@@ -96,7 +96,7 @@ class PasswordResetServiceTest {
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("El destino de retorno no es válido.");
 
-        verifyNoInteractions(accountTokenService, accountRepository, sessionService, passwordEncoder,
+        verifyNoInteractions(accountTokenService, accountRepository, passwordEncoder,
                 emailLinkBuilder, emailOutboxWriter);
     }
 
@@ -131,7 +131,7 @@ class PasswordResetServiceTest {
         assertThat(variables.getValue().actionUrl()).isEqualTo(ACTION_URL);
         assertThat(variables.getValue().expiresInMinutes()).isEqualTo(15);
         assertThat(variables.getValue().recipientName()).isEqualTo("Ada Lovelace");
-        verifyNoInteractions(sessionService, passwordEncoder);
+        verifyNoInteractions(passwordEncoder);
     }
 
     @Test
@@ -178,44 +178,35 @@ class PasswordResetServiceTest {
         when(accountTokenService.consume(eq("raw-token"), eq(AccountTokenType.PASSWORD_RESET), any()))
                 .thenReturn(token);
         when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-        Session session = Session.open(account.getId(), NOW);
-        when(sessionService.open(account.getId())).thenReturn(session);
 
         FlowResult result = service(encoder).reset("raw-token", "new-password123");
 
         assertThat(result.returnTo()).isEqualTo(STORE);
-        assertThat(result.sessionId()).isEqualTo(session.getId());
+        assertThat(result.account()).isSameAs(account);
         assertThat(account.getPasswordHash()).isNotEqualTo(oldHash);
         assertThat(encoder.matches("new-password123", account.getPasswordHash())).isTrue();
         assertThat(encoder.matches("old-password123", account.getPasswordHash())).isFalse();
         assertThat(account.isEmailVerified()).isTrue();
         assertThat(account.getGoogleSub()).isNull();
         verify(accountRepository).save(account);
-        verify(sessionService).open(account.getId());
     }
 
     @Test
-    void resetOnGoogleAccountKeepsIdentityAndPreviousSessions() {
+    void resetOnGoogleAccountKeepsIdentity() {
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
         Account account = Account.openGoogle("google-sub", "ada@example.com", "Ada Lovelace", NOW);
-        Session previous = Session.open(account.getId(), Instant.now().minusSeconds(60));
         AccountToken token = AccountToken.issue(
                 account.getId(), AccountTokenType.PASSWORD_RESET, "hash", STORE, NOW);
         when(accountTokenService.consume(eq("raw-token"), eq(AccountTokenType.PASSWORD_RESET), any()))
                 .thenReturn(token);
         when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
-        when(sessionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        SessionService realSessionService = new SessionService(sessionRepository, accountRepository);
 
-        FlowResult result = service(encoder, realSessionService).reset("raw-token", "new-password123");
+        FlowResult result = service(encoder).reset("raw-token", "new-password123");
 
+        assertThat(result.account()).isSameAs(account);
         assertThat(account.getGoogleSub()).isEqualTo("google-sub");
         assertThat(account.isEmailVerified()).isTrue();
         assertThat(encoder.matches("new-password123", account.getPasswordHash())).isTrue();
-        assertThat(previous.isValid(Instant.now().plusSeconds(1))).isTrue();
-        assertThat(result.sessionId()).isNotEqualTo(previous.getId());
-        verify(sessionRepository).save(any(Session.class));
-        verify(sessionRepository, never()).delete(any());
     }
 
     @Test
@@ -224,7 +215,7 @@ class PasswordResetServiceTest {
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("La contraseña debe tener entre 8 y 128 caracteres.");
 
-        verifyNoInteractions(accountTokenService, accountRepository, sessionService, passwordEncoder,
+        verifyNoInteractions(accountTokenService, accountRepository, passwordEncoder,
                 emailLinkBuilder, emailOutboxWriter);
     }
 
@@ -240,7 +231,7 @@ class PasswordResetServiceTest {
         assertThatThrownBy(() -> service().reset("expired", "new-password123"))
                 .isInstanceOf(ExpiredTokenException.class);
 
-        verifyNoInteractions(accountRepository, sessionService, passwordEncoder,
+        verifyNoInteractions(accountRepository, passwordEncoder,
                 emailLinkBuilder, emailOutboxWriter);
     }
 
@@ -265,13 +256,10 @@ class PasswordResetServiceTest {
         });
         when(accountRepository.findById(account.getId())).thenReturn(Optional.of(account));
         when(passwordEncoder.encode("new-password123")).thenReturn("new-hash");
-        when(sessionService.open(account.getId()))
-                .thenAnswer(invocation -> Session.open(account.getId(), Instant.now()));
         AccountTokenService realTokenService = new AccountTokenService(accountTokenRepository, codec);
         PasswordResetService service = new PasswordResetService(
                 realTokenService,
                 accountRepository,
-                sessionService,
                 passwordEncoder,
                 new PasswordPolicy(),
                 emailLinkBuilder,
@@ -305,23 +293,9 @@ class PasswordResetServiceTest {
             assertThat(List.of(firstResult, secondResult)).containsExactlyInAnyOrder(true, false);
             verify(passwordEncoder).encode("new-password123");
             verify(accountRepository).save(account);
-            verify(sessionService).open(account.getId());
         } finally {
             executor.shutdownNow();
         }
-    }
-
-    private PasswordResetService service(PasswordEncoder encoder, SessionService customSessionService) {
-        return new PasswordResetService(
-                accountTokenService,
-                accountRepository,
-                customSessionService,
-                encoder,
-                new PasswordPolicy(),
-                emailLinkBuilder,
-                emailOutboxWriter,
-                new EmailNormalizer(),
-                new ReturnToValidator(properties()));
     }
 
     private static AuthProperties properties() {

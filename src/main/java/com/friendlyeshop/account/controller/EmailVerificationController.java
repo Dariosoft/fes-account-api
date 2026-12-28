@@ -1,15 +1,14 @@
 package com.friendlyeshop.account.controller;
 
-import com.friendlyeshop.account.http.cookie.SessionCookieWriter;
-import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.dto.out.ReturnToResponse;
 import com.friendlyeshop.account.model.dto.request.ResendVerificationRequest;
 import com.friendlyeshop.account.model.dto.request.VerifyEmailRequest;
+import com.friendlyeshop.account.security.AuthenticationSessionService;
 import com.friendlyeshop.account.service.EmailVerificationService;
 import com.friendlyeshop.account.service.FlowResult;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.time.Duration;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,24 +20,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class EmailVerificationController {
     private final EmailVerificationService emailVerificationService;
 
-    private final SessionCookieWriter sessionCookieWriter;
+    private final AuthenticationSessionService authenticationSessionService;
 
     public EmailVerificationController(
             EmailVerificationService emailVerificationService,
-            SessionCookieWriter sessionCookieWriter) {
+            AuthenticationSessionService authenticationSessionService) {
         this.emailVerificationService = emailVerificationService;
-        this.sessionCookieWriter = sessionCookieWriter;
+        this.authenticationSessionService = authenticationSessionService;
     }
 
     @PostMapping
-    public ResponseEntity<ReturnToResponse> verify(@Valid @RequestBody VerifyEmailRequest request) {
+    public ResponseEntity<ReturnToResponse> verify(
+            @Valid @RequestBody VerifyEmailRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         FlowResult result = emailVerificationService.verify(request.token());
-        String cookie = sessionCookieWriter
-                .write(result.sessionId(), Duration.ofDays(Session.DEFAULT_TTL_DAYS))
-                .toString();
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, cookie)
-                .body(ReturnToResponse.from(result.returnTo()));
+        authenticationSessionService.open(httpRequest, httpResponse, result.account());
+        return ResponseEntity.ok(ReturnToResponse.from(result.returnTo()));
     }
 
     @PostMapping("/resend")

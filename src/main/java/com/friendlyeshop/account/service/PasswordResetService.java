@@ -6,7 +6,6 @@ import com.friendlyeshop.account.messaging.outbox.EmailOutboxWriter;
 import com.friendlyeshop.account.messaging.rabbit.model.dto.AccountEmailVariables;
 import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.AccountToken;
-import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.enums.AccountTokenType;
 import com.friendlyeshop.account.model.enums.EmailTemplate;
 import com.friendlyeshop.account.repository.AccountRepository;
@@ -23,8 +22,6 @@ public class PasswordResetService {
 
     private final AccountRepository accountRepository;
 
-    private final SessionService sessionService;
-
     private final PasswordEncoder passwordEncoder;
 
     private final PasswordPolicy passwordPolicy;
@@ -40,7 +37,6 @@ public class PasswordResetService {
     public PasswordResetService(
             AccountTokenService accountTokenService,
             AccountRepository accountRepository,
-            SessionService sessionService,
             PasswordEncoder passwordEncoder,
             PasswordPolicy passwordPolicy,
             EmailLinkBuilder emailLinkBuilder,
@@ -49,7 +45,6 @@ public class PasswordResetService {
             ReturnToValidator returnToValidator) {
         this.accountTokenService = accountTokenService;
         this.accountRepository = accountRepository;
-        this.sessionService = sessionService;
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
         this.emailLinkBuilder = emailLinkBuilder;
@@ -86,7 +81,6 @@ public class PasswordResetService {
         account.changePassword(passwordEncoder.encode(newPassword), now);
         account.verifyEmail(now);
         accountRepository.save(account);
-        Session session = sessionService.open(account.getId());
-        return new FlowResult(token.getReturnTo(), session.getId());
+        return new FlowResult(token.getReturnTo(), account);
     }
 }

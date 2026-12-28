@@ -1,15 +1,14 @@
 package com.friendlyeshop.account.controller;
 
-import com.friendlyeshop.account.http.cookie.SessionCookieWriter;
-import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.dto.out.ReturnToResponse;
 import com.friendlyeshop.account.model.dto.request.ForgotPasswordRequest;
 import com.friendlyeshop.account.model.dto.request.ResetPasswordRequest;
+import com.friendlyeshop.account.security.AuthenticationSessionService;
 import com.friendlyeshop.account.service.FlowResult;
 import com.friendlyeshop.account.service.PasswordResetService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.time.Duration;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,12 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class PasswordResetController {
     private final PasswordResetService passwordResetService;
 
-    private final SessionCookieWriter sessionCookieWriter;
+    private final AuthenticationSessionService authenticationSessionService;
 
     public PasswordResetController(
-            PasswordResetService passwordResetService, SessionCookieWriter sessionCookieWriter) {
+            PasswordResetService passwordResetService,
+            AuthenticationSessionService authenticationSessionService) {
         this.passwordResetService = passwordResetService;
-        this.sessionCookieWriter = sessionCookieWriter;
+        this.authenticationSessionService = authenticationSessionService;
     }
 
     @PostMapping("/forgot")
@@ -36,13 +36,12 @@ public class PasswordResetController {
     }
 
     @PostMapping("/reset")
-    public ResponseEntity<ReturnToResponse> reset(@Valid @RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<ReturnToResponse> reset(
+            @Valid @RequestBody ResetPasswordRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
         FlowResult result = passwordResetService.reset(request.token(), request.password());
-        String cookie = sessionCookieWriter
-                .write(result.sessionId(), Duration.ofDays(Session.DEFAULT_TTL_DAYS))
-                .toString();
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, cookie)
-                .body(ReturnToResponse.from(result.returnTo()));
+        authenticationSessionService.open(httpRequest, httpResponse, result.account());
+        return ResponseEntity.ok(ReturnToResponse.from(result.returnTo()));
     }
 }

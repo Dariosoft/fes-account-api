@@ -5,29 +5,26 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.friendlyeshop.account.client.oauth.GoogleOAuthClient;
-import com.friendlyeshop.account.client.oauth.OAuthStateCodec;
+import com.friendlyeshop.account.constants.AuthCookies;
 import com.friendlyeshop.account.exception.OutboxUnavailableException;
-import com.friendlyeshop.account.http.cookie.SessionCookieWriter;
 import com.friendlyeshop.account.messaging.outbox.EmailOutboxWriter;
 import com.friendlyeshop.account.messaging.outbox.OutboxRelay;
 import com.friendlyeshop.account.messaging.rabbit.model.dto.AccountEmailMessage;
 import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.AccountToken;
 import com.friendlyeshop.account.model.EmailOutbox;
-import com.friendlyeshop.account.model.dto.in.GoogleProfileDetails;
 import com.friendlyeshop.account.model.enums.EmailTemplate;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.AccountTokenRepository;
 import com.friendlyeshop.account.repository.EmailOutboxRepository;
-import com.friendlyeshop.account.repository.SessionRepository;
+import com.friendlyeshop.account.testsupport.CsrfTestSupport;
+import com.friendlyeshop.account.testsupport.GoogleAuthProbeConfig;
 import jakarta.servlet.http.Cookie;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -37,7 +34,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +44,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -64,6 +62,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
             + "org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration"
 })
 @AutoConfigureMockMvc
+@Import(GoogleAuthProbeConfig.class)
 @Testcontainers(disabledWithoutDocker = true)
 class ManualAccountAcceptanceTest {
     private static final String STORE = "http://store.example.test";
@@ -82,16 +81,13 @@ class ManualAccountAcceptanceTest {
     private AccountTokenRepository accountTokenRepository;
 
     @Autowired
-    private SessionRepository sessionRepository;
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private EmailOutboxRepository emailOutboxRepository;
 
     @Autowired
     private OutboxRelay outboxRelay;
-
-    @MockitoBean
-    private GoogleOAuthClient googleOAuthClient;
 
     @MockitoBean
     private RabbitTemplate rabbitTemplate;
@@ -101,12 +97,14 @@ class ManualAccountAcceptanceTest {
 
     private final Map<UUID, AccountEmailMessage> publishedMessages = new LinkedHashMap<>();
 
+    private CsrfTestSupport csrf;
+
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         publishedMessages.clear();
         emailOutboxRepository.deleteAll();
         accountTokenRepository.deleteAll();
-        sessionRepository.deleteAll();
+        jdbcTemplate.update("DELETE FROM spring_session");
         accountRepository.deleteAll();
         doAnswer(invocation -> {
             AccountEmailMessage message = invocation.getArgument(2, AccountEmailMessage.class);
@@ -115,6 +113,7 @@ class ManualAccountAcceptanceTest {
             }
             return null;
         }).when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class));
+        csrf = CsrfTestSupport.fetch(mockMvc);
     }
 
     @Test
@@ -128,6 +127,7 @@ class ManualAccountAcceptanceTest {
         assertThat(encoder.matches("password123", account.getPasswordHash())).isTrue();
 
         mockMvc.perform(post("/accounts/login")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("ada@example.com", "password123")))
                 .andExpect(status().isForbidden())
@@ -150,6 +150,7 @@ class ManualAccountAcceptanceTest {
 
         String token = tokenFrom(verifyActionUrl);
         MvcResult verifyResult = mockMvc.perform(post("/accounts/verify-email")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(tokenBody(token)))
                 .andExpect(status().isOk())
@@ -168,13 +169,14 @@ class ManualAccountAcceptanceTest {
                 .andExpect(jsonPath("$.email").value("ada@example.com"))
                 .andExpect(jsonPath("$.name").value("Ada Lovelace"));
 
-        mockMvc.perform(post("/accounts/logout").cookie(sessionCookie(sessionId)))
+        mockMvc.perform(post("/accounts/logout").with(csrf.postProcessor()).cookie(sessionCookie(sessionId)))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/accounts/session").cookie(sessionCookie(sessionId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.authenticated").value(false));
 
         MvcResult loginResult = mockMvc.perform(post("/accounts/login")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("  ADA@EXAMPLE.COM ", "password123")))
                 .andExpect(status().isOk())
@@ -199,6 +201,7 @@ class ManualAccountAcceptanceTest {
         String firstToken = tokenFrom(firstUrl);
 
         mockMvc.perform(post("/accounts/verify-email/resend")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\" Resend@Example.COM \",\"return_to\":\"" + STORE + "\"}"))
                 .andExpect(status().isAccepted())
@@ -211,6 +214,7 @@ class ManualAccountAcceptanceTest {
         assertThat(secondToken).isNotEqualTo(firstToken);
 
         mockMvc.perform(post("/accounts/verify-email")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(tokenBody(firstToken)))
                 .andExpect(status().isBadRequest())
@@ -219,9 +223,10 @@ class ManualAccountAcceptanceTest {
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         Account account = accountRepository.findByEmail("resend@example.com").orElseThrow();
         assertThat(account.isEmailVerified()).isFalse();
-        assertThat(sessionRepository.count()).isZero();
+        assertThat(sessionCount()).isZero();
 
         mockMvc.perform(post("/accounts/verify-email")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(tokenBody(secondToken)))
                 .andExpect(status().isOk())
@@ -235,11 +240,13 @@ class ManualAccountAcceptanceTest {
         long outboxCount = emailOutboxRepository.count();
         long tokenCount = accountTokenRepository.count();
         mockMvc.perform(post("/accounts/verify-email/resend")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"missing@example.com\",\"return_to\":\"" + STORE + "\"}"))
                 .andExpect(status().isAccepted())
                 .andExpect(content().string(""));
         mockMvc.perform(post("/accounts/verify-email/resend")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"resend@example.com\",\"return_to\":\"" + STORE + "\"}"))
                 .andExpect(status().isAccepted())
@@ -252,6 +259,7 @@ class ManualAccountAcceptanceTest {
     void passwordRecoveryResetsManualAccountAndUnknownEmailReturns404() throws Exception {
         register("manual@example.com", "Manual", "User");
         mockMvc.perform(post("/accounts/password/forgot")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\" Manual@Example.COM \",\"return_to\":\"" + STORE + "\"}"))
                 .andExpect(status().isAccepted())
@@ -267,6 +275,7 @@ class ManualAccountAcceptanceTest {
         assertThat(resetUrl).startsWith(STORE + "/auth/reset-password?token=");
         String token = tokenFrom(resetUrl);
         MvcResult resetResult = mockMvc.perform(post("/accounts/password/reset")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(resetBody(token, "new-password123")))
                 .andExpect(status().isOk())
@@ -283,12 +292,14 @@ class ManualAccountAcceptanceTest {
         assertThat(tokens).anySatisfy(tokenEntity -> assertThat(tokenEntity.getUsedAt()).isNotNull());
 
         mockMvc.perform(post("/accounts/login")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("manual@example.com", "password123")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("INVALID_CREDENTIALS"))
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         mockMvc.perform(post("/accounts/login")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("manual@example.com", "new-password123")))
                 .andExpect(status().isOk())
@@ -301,6 +312,7 @@ class ManualAccountAcceptanceTest {
         long outboxCount = emailOutboxRepository.count();
         long tokenCount = accountTokenRepository.count();
         mockMvc.perform(post("/accounts/password/forgot")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"missing@example.com\",\"return_to\":\"" + STORE + "\"}"))
                 .andExpect(status().isNotFound())
@@ -315,6 +327,7 @@ class ManualAccountAcceptanceTest {
         Account google = accountRepository.save(Account.openGoogle(
                 "google-sub", "google@example.com", "Google User", Instant.now()));
         mockMvc.perform(post("/accounts/password/forgot")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"google@example.com\",\"return_to\":\"" + STORE + "\"}"))
                 .andExpect(status().isAccepted())
@@ -325,6 +338,7 @@ class ManualAccountAcceptanceTest {
         assertThat(resetUrl).startsWith(STORE + "/auth/reset-password?token=");
         String token = tokenFrom(resetUrl);
         MvcResult resetResult = mockMvc.perform(post("/accounts/password/reset")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(resetBody(token, "google-password123")))
                 .andExpect(status().isOk())
@@ -337,6 +351,7 @@ class ManualAccountAcceptanceTest {
         assertThat(new BCryptPasswordEncoder().matches("google-password123", updated.getPasswordHash()))
                 .isTrue();
         mockMvc.perform(post("/accounts/login")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody("google@example.com", "google-password123")))
                 .andExpect(status().isOk())
@@ -352,44 +367,56 @@ class ManualAccountAcceptanceTest {
     @Test
     void googleLoginLinksManualAccountAndReusesGoogleSubject() throws Exception {
         register("link@example.com", "Link", "User");
-        when(googleOAuthClient.exchangeCode("code-link"))
-                .thenReturn(Optional.of(GoogleProfileDetails.from(
-                        "google-link-sub", " LINK@Example.COM ", "Google Name")));
 
-        MvcResult firstCallback = mockMvc.perform(get("/accounts/login/google/callback")
-                        .param("code", "code-link")
-                        .param("state", OAuthStateCodec.encode(STORE)))
-                .andExpect(status().isFound())
-                .andExpect(header().string(HttpHeaders.LOCATION, STORE))
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.containsString("fes_session=")))
-                .andReturn();
+        Cookie firstSession = googleLogin("google-link-sub", " LINK@Example.COM ", "Google Name");
         Account linked = accountRepository.findByEmail("link@example.com").orElseThrow();
         assertThat(linked.getGoogleSub()).isEqualTo("google-link-sub");
         assertThat(linked.isEmailVerified()).isTrue();
         assertThat(linked.getFirstName()).isEqualTo("Link");
         assertThat(linked.getLastName()).isEqualTo("User");
         assertThat(accountRepository.count()).isEqualTo(1);
+        mockMvc.perform(get("/accounts/session").cookie(firstSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authenticated").value(true))
+                .andExpect(jsonPath("$.email").value("link@example.com"))
+                .andExpect(jsonPath("$.name").value("Link User"));
 
-        when(googleOAuthClient.exchangeCode("code-reuse"))
-                .thenReturn(Optional.of(GoogleProfileDetails.from(
-                        "google-link-sub", "other@example.com", "Other Name")));
-        mockMvc.perform(get("/accounts/login/google/callback")
-                        .param("code", "code-reuse")
-                        .param("state", OAuthStateCodec.encode(STORE)))
-                .andExpect(status().isFound())
-                .andExpect(header().string(HttpHeaders.LOCATION, STORE))
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.containsString("fes_session=")));
+        Cookie secondSession = googleLogin("google-link-sub", "other@example.com", "Other Name");
         Account reused = accountRepository.findById(linked.getId()).orElseThrow();
         assertThat(reused.getEmail()).isEqualTo("link@example.com");
         assertThat(reused.getFirstName()).isEqualTo("Link");
         assertThat(accountRepository.findByEmail("other@example.com")).isEmpty();
         assertThat(accountRepository.count()).isEqualTo(1);
-
-        mockMvc.perform(get("/accounts/session").cookie(sessionCookie(extractSessionId(firstCallback))))
+        assertThat(firstSession.getValue()).isNotEqualTo(secondSession.getValue());
+        mockMvc.perform(get("/accounts/session").cookie(firstSession))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.authenticated").value(true))
-                .andExpect(jsonPath("$.email").value("link@example.com"))
-                .andExpect(jsonPath("$.name").value("Link User"));
+                .andExpect(jsonPath("$.authenticated").value(true));
+    }
+
+    private Cookie googleLogin(String sub, String email, String name) throws Exception {
+        MvcResult start = mockMvc.perform(get("/accounts/login/google").param("return_to", STORE))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, Matchers.containsString("accounts.google.com")))
+                .andReturn();
+        Cookie pending = sessionCookieFrom(start);
+        MvcResult success = mockMvc.perform(post("/test/google-auth-success")
+                        .with(csrf.postProcessor())
+                        .cookie(pending)
+                        .param("sub", sub)
+                        .param("email", email)
+                        .param("name", name))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, STORE))
+                .andReturn();
+        return sessionCookieFrom(success);
+    }
+
+    private Cookie sessionCookieFrom(MvcResult result) {
+        return result.getResponse().getHeaders(HttpHeaders.SET_COOKIE).stream()
+                .filter(value -> value.startsWith(AuthCookies.SESSION + "="))
+                .findFirst()
+                .map(value -> new Cookie(AuthCookies.SESSION, cookieValue(value)))
+                .orElseThrow();
     }
 
     @Test
@@ -398,6 +425,7 @@ class ManualAccountAcceptanceTest {
                 .when(emailOutboxWriter).enqueue(any(), any(), any(), any());
 
         mockMvc.perform(post("/accounts/register")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("rollback@example.com", "Roll", "Back")))
                 .andExpect(status().isServiceUnavailable())
@@ -409,11 +437,12 @@ class ManualAccountAcceptanceTest {
         assertThat(accountRepository.findByEmail("rollback@example.com")).isEmpty();
         assertThat(accountTokenRepository.count()).isZero();
         assertThat(emailOutboxRepository.count()).isZero();
-        assertThat(sessionRepository.count()).isZero();
+        assertThat(sessionCount()).isZero();
     }
 
     private void register(String email, String firstName, String lastName) throws Exception {
         mockMvc.perform(post("/accounts/register")
+                        .with(csrf.postProcessor())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody(email, firstName, lastName)))
                 .andExpect(status().isCreated())
@@ -476,15 +505,27 @@ class ManualAccountAcceptanceTest {
     }
 
     private static String extractSessionId(MvcResult result) {
-        String setCookie = result.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).isNotNull();
-        String prefix = SessionCookieWriter.COOKIE_NAME + "=";
+        List<String> cookies = result.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        return cookies.stream()
+                .filter(value -> value.startsWith(AuthCookies.SESSION + "="))
+                .findFirst()
+                .map(ManualAccountAcceptanceTest::cookieValue)
+                .orElseThrow();
+    }
+
+    private static String cookieValue(String setCookie) {
+        String prefix = AuthCookies.SESSION + "=";
         int start = setCookie.indexOf(prefix) + prefix.length();
         int end = setCookie.indexOf(';', start);
         return setCookie.substring(start, end);
     }
 
     private static Cookie sessionCookie(String sessionId) {
-        return new Cookie(SessionCookieWriter.COOKIE_NAME, sessionId);
+        return new Cookie(AuthCookies.SESSION, sessionId);
+    }
+
+    private long sessionCount() {
+        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM spring_session", Long.class);
+        return count == null ? 0 : count;
     }
 }

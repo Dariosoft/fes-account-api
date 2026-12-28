@@ -11,21 +11,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import com.friendlyeshop.account.client.storage.ImageStorage;
 import com.friendlyeshop.account.client.storage.StoredImage;
-import com.friendlyeshop.account.http.cookie.SessionCookieWriter;
+import com.friendlyeshop.account.constants.AuthCookies;
 import com.friendlyeshop.account.model.Account;
-import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.Shop;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
 import com.friendlyeshop.account.model.dto.in.ShopIdentityDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.repository.AccountRepository;
-import com.friendlyeshop.account.repository.SessionRepository;
 import com.friendlyeshop.account.repository.ShopRepository;
+import com.friendlyeshop.account.testsupport.CsrfTestSupport;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -68,10 +72,13 @@ class AccountShopAcceptanceTest {
     private AccountRepository accountRepository;
 
     @Autowired
-    private SessionRepository sessionRepository;
+    private ShopRepository shopRepository;
 
     @Autowired
-    private ShopRepository shopRepository;
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @MockitoBean
     private ImageStorage imageStorage;
@@ -79,16 +86,19 @@ class AccountShopAcceptanceTest {
     @MockitoBean
     private RabbitTemplate rabbitTemplate;
 
+    private CsrfTestSupport csrf;
+
     @BeforeEach
-    void cleanDatabase() {
+    void cleanDatabase() throws Exception {
         shopRepository.deleteAll();
-        sessionRepository.deleteAll();
+        jdbcTemplate.update("DELETE FROM spring_session");
         accountRepository.deleteAll();
+        csrf = CsrfTestSupport.fetch(mockMvc);
     }
 
     @Test
     void sellerCreatesAndUpdatesShopAndAnonymousVisitorsUsePublicLinks() throws Exception {
-        Account seller = seedAccount("seller-sub", "seller@example.com", "Seller");
+        Account seller = seedAccount("seller@example.com", "Seller");
         Cookie cookie = seedSession(seller);
         stubStorage();
 
@@ -164,7 +174,7 @@ class AccountShopAcceptanceTest {
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/png"))
                 .andExpect(content().bytes(LOGO_BYTES));
 
-        Account stranger = seedAccount("stranger-sub", "stranger@example.com", "Stranger");
+        Account stranger = seedAccount("stranger@example.com", "Stranger");
         mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", stranger.getId()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"))
@@ -213,7 +223,7 @@ class AccountShopAcceptanceTest {
 
     @Test
     void removeLogoClearsTheLogoAndImageBecomesNotFound() throws Exception {
-        Account seller = seedAccount("remove-sub", "remove@example.com", "Seller");
+        Account seller = seedAccount("remove@example.com", "Seller");
         Cookie cookie = seedSession(seller);
         stubStorage();
 
@@ -235,7 +245,7 @@ class AccountShopAcceptanceTest {
 
     @Test
     void rejectsOversizedLogoWithoutChangingTheShop() throws Exception {
-        Account seller = seedAccount("oversize-sub", "oversize@example.com", "Seller");
+        Account seller = seedAccount("oversize@example.com", "Seller");
         Cookie cookie = seedSession(seller);
 
         mockMvc.perform(shopForm(cookie, "Tienda base"))
@@ -254,7 +264,7 @@ class AccountShopAcceptanceTest {
 
     @Test
     void rejectsLogoFileTogetherWithRemoveFlagWithoutChangingTheShop() throws Exception {
-        Account seller = seedAccount("conflict-sub", "conflict@example.com", "Seller");
+        Account seller = seedAccount("conflict@example.com", "Seller");
         Cookie cookie = seedSession(seller);
         stubStorage();
 
@@ -278,27 +288,27 @@ class AccountShopAcceptanceTest {
 
     @Test
     void shopWithoutCustomizationReturnsDefaultColorsAndNoLogo() throws Exception {
-        Account seller = seedAccount("default-sub", "default@example.com", "Seller");
+        Account seller = seedAccount("default@example.com", "Seller");
         shopRepository.save(openShop(seller.getId(), new ShopDetails("Básica", null)));
 
         mockMvc.perform(get("/accounts/shops/by-account/{sellerAccountId}", seller.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.theme.headerBackground").value("#f8f6f3"))
-                .andExpect(jsonPath("$.theme.background").value("#3f3a35"))
+                .andExpect(jsonPath("$.theme.background").value("#e9dbcd"))
                 .andExpect(jsonPath("$.theme.primary").value("#5b544e"))
                 .andExpect(jsonPath("$.theme.highlight").value("#bd7228"))
-                .andExpect(jsonPath("$.theme.card").value("#d9d3cd"))
+                .andExpect(jsonPath("$.theme.card").value("#f5f5f5"))
                 .andExpect(jsonPath("$.logoUrl").value(nullValue()));
     }
 
     @Test
     void anotherAccountCannotModifyTheSellersShop() throws Exception {
-        Account seller = seedAccount("owner-sub", "owner@example.com", "Owner");
+        Account seller = seedAccount("owner@example.com", "Owner");
         seedSession(seller);
         shopRepository.save(openShop(
                 seller.getId(), new ShopDetails("Tienda del dueño", "Original")));
 
-        Account other = seedAccount("other-sub", "other@example.com", "Other");
+        Account other = seedAccount("other@example.com", "Other");
         Cookie otherCookie = seedSession(other);
 
         mockMvc.perform(shopForm(otherCookie, "Tienda ajena"))
@@ -323,25 +333,48 @@ class AccountShopAcceptanceTest {
                 new ByteArrayInputStream(LOGO_BYTES), "image/png"));
     }
 
-    private Account seedAccount(String googleSub, String email, String displayName) {
-        return accountRepository.save(Account.openGoogle(googleSub, email, displayName, Instant.now()));
+    private Account seedAccount(String email, String displayName) {
+        Instant now = Instant.now();
+        Account account = Account.openManual(
+                email, passwordEncoder.encode("password123"), displayName, "Seller", null, now);
+        account.verifyEmail(now);
+        return accountRepository.save(account);
     }
 
-    private Cookie seedSession(Account account) {
-        UUID sessionId = sessionRepository.save(Session.open(account.getId(), Instant.now())).getId();
-        return new Cookie(SessionCookieWriter.COOKIE_NAME, sessionId.toString());
+    private Cookie seedSession(Account account) throws Exception {
+        MvcResult login = mockMvc.perform(post("/accounts/login")
+                        .with(csrf.postProcessor())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + account.getEmail()
+                                + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        List<String> cookies = login.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        return cookies.stream()
+                .filter(value -> value.startsWith(AuthCookies.SESSION + "="))
+                .findFirst()
+                .map(value -> new Cookie(AuthCookies.SESSION, cookieValue(value)))
+                .orElseThrow();
+    }
+
+    private static String cookieValue(String setCookie) {
+        String prefix = AuthCookies.SESSION + "=";
+        int start = setCookie.indexOf(prefix) + prefix.length();
+        int end = setCookie.indexOf(';', start);
+        return setCookie.substring(start, end);
     }
 
     private static MockMultipartFile logoFile(String contentType, int size) {
         return new MockMultipartFile("logo", "logo.png", contentType, new byte[size]);
     }
 
-    private static MockMultipartHttpServletRequestBuilder shopForm(Cookie cookie, String name) {
+    private MockMultipartHttpServletRequestBuilder shopForm(Cookie cookie, String name) {
         return shopFormWithoutCookie(name).cookie(cookie);
     }
 
-    private static MockMultipartHttpServletRequestBuilder shopFormWithoutCookie(String name) {
+    private MockMultipartHttpServletRequestBuilder shopFormWithoutCookie(String name) {
         return multipart(HttpMethod.PUT, "/accounts/shop")
+                .with(csrf.postProcessor())
                 .param("name", name)
                 .param("headerBackground", "#111111")
                 .param("background", "#222222")

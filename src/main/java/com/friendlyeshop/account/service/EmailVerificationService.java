@@ -5,7 +5,6 @@ import com.friendlyeshop.account.messaging.outbox.EmailOutboxWriter;
 import com.friendlyeshop.account.messaging.rabbit.model.dto.AccountEmailVariables;
 import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.AccountToken;
-import com.friendlyeshop.account.model.Session;
 import com.friendlyeshop.account.model.enums.AccountTokenType;
 import com.friendlyeshop.account.model.enums.EmailTemplate;
 import com.friendlyeshop.account.repository.AccountRepository;
@@ -22,8 +21,6 @@ public class EmailVerificationService {
 
     private final AccountRepository accountRepository;
 
-    private final SessionService sessionService;
-
     private final EmailLinkBuilder emailLinkBuilder;
 
     private final EmailOutboxWriter emailOutboxWriter;
@@ -35,14 +32,12 @@ public class EmailVerificationService {
     public EmailVerificationService(
             AccountTokenService accountTokenService,
             AccountRepository accountRepository,
-            SessionService sessionService,
             EmailLinkBuilder emailLinkBuilder,
             EmailOutboxWriter emailOutboxWriter,
             EmailNormalizer emailNormalizer,
             ReturnToValidator returnToValidator) {
         this.accountTokenService = accountTokenService;
         this.accountRepository = accountRepository;
-        this.sessionService = sessionService;
         this.emailLinkBuilder = emailLinkBuilder;
         this.emailOutboxWriter = emailOutboxWriter;
         this.emailNormalizer = emailNormalizer;
@@ -58,8 +53,7 @@ public class EmailVerificationService {
                 .orElseThrow(AccountNotFoundException::new);
         account.verifyEmail(now);
         accountRepository.save(account);
-        Session session = sessionService.open(account.getId());
-        return new FlowResult(token.getReturnTo(), session.getId());
+        return new FlowResult(token.getReturnTo(), account);
     }
 
     @Transactional

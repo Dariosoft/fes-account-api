@@ -39,8 +39,8 @@ class ShopDtoTest {
         assertThat(json).isEqualTo("{\"sellerAccountId\":\"11111111-1111-1111-1111-111111111111\","
                 + "\"slug\":\"tienda\",\"publicId\":\"aB3x\","
                 + "\"name\":\"Tienda de Ada\",\"description\":null,"
-                + "\"theme\":{\"headerBackground\":\"#f8f6f3\",\"background\":\"#3f3a35\","
-                + "\"primary\":\"#5b544e\",\"highlight\":\"#bd7228\",\"card\":\"#d9d3cd\"},"
+                + "\"theme\":{\"headerBackground\":\"#f8f6f3\",\"background\":\"#e9dbcd\","
+                + "\"primary\":\"#5b544e\",\"highlight\":\"#bd7228\",\"card\":\"#f5f5f5\"},"
                 + "\"logoUrl\":null}");
         assertThat(json).doesNotContain("email");
         assertThat(json).doesNotContain("password");

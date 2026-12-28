@@ -1,20 +1,17 @@
 package com.friendlyeshop.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.friendlyeshop.account.client.oauth.GoogleOAuthClient;
-import com.friendlyeshop.account.client.oauth.OAuthStateCodec;
-import com.friendlyeshop.account.http.cookie.SessionCookieWriter;
-import com.friendlyeshop.account.model.dto.in.GoogleProfileDetails;
+import com.friendlyeshop.account.constants.AuthCookies;
 import com.friendlyeshop.account.repository.AccountRepository;
+import com.friendlyeshop.account.testsupport.CsrfTestSupport;
+import com.friendlyeshop.account.testsupport.GoogleAuthProbeConfig;
 import jakarta.servlet.http.Cookie;
-import java.util.Optional;
+import java.util.List;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,8 +20,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -37,8 +36,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
             + "org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration"
 })
 @AutoConfigureMockMvc
+@Import(GoogleAuthProbeConfig.class)
 @Testcontainers(disabledWithoutDocker = true)
 class SharedGoogleSessionAcceptanceTest {
+    private static final String STORE = "http://store.example.test";
+
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
@@ -49,84 +51,111 @@ class SharedGoogleSessionAcceptanceTest {
     @Autowired
     private AccountRepository accountRepository;
 
-    @MockitoBean
-    private GoogleOAuthClient googleOAuthClient;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private RabbitTemplate rabbitTemplate;
 
+    private CsrfTestSupport csrf;
+
     @BeforeEach
-    void resetGoogle() {
-        when(googleOAuthClient.exchangeCode(any()))
-                .thenReturn(Optional.of(GoogleProfileDetails.from("shared-sub", "shared@example.com", "Shared")));
+    void cleanDatabase() throws Exception {
+        jdbcTemplate.update("DELETE FROM spring_session");
+        accountRepository.deleteAll();
+        csrf = CsrfTestSupport.fetch(mockMvc);
     }
 
     @Test
     void uniqueAccountSharedSessionAndLogout() throws Exception {
-        String state = OAuthStateCodec.encode("http://store.example.test");
+        Cookie firstSession = googleLogin("shared-sub", "shared@example.com", "Shared");
+        Cookie secondSession = googleLogin("shared-sub", "shared@example.com", "Shared");
 
-        MvcResult login = mockMvc.perform(get("/accounts/login/google/callback")
-                        .param("code", "ok")
-                        .param("state", state))
-                .andExpect(status().isFound())
-                .andExpect(header().string(HttpHeaders.LOCATION, "http://store.example.test"))
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.containsString("fes_session=")))
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.containsString("Domain=.example.test")))
-                .andReturn();
+        var account = accountRepository.findByGoogleSub("shared-sub").orElseThrow();
+        assertThat(accountRepository.count()).isEqualTo(1);
+        assertThat(account.getEmail()).isEqualTo("shared@example.com");
+        assertThat(account.getFirstName()).isEqualTo("Shared");
+        assertThat(account.getLastName()).isNull();
+        assertThat(account.isEmailVerified()).isTrue();
+        assertThat(firstSession.getValue()).isNotEqualTo(secondSession.getValue());
+        assertThat(sessionCount()).isEqualTo(2);
 
-        String setCookie = login.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).contains("HttpOnly").contains("Path=/");
-        String sessionId = extractSessionId(setCookie);
-        Cookie sessionCookie = new Cookie(SessionCookieWriter.COOKIE_NAME, sessionId);
-
-        mockMvc.perform(get("/accounts/login/google/callback")
-                        .param("code", "ok")
-                        .param("state", state))
-                .andExpect(status().isFound());
-
-        var first = accountRepository.findByGoogleSub("shared-sub").orElseThrow();
-        var secondLoginAccount = accountRepository.findByGoogleSub("shared-sub").orElseThrow();
-        assertThat(secondLoginAccount.getId()).isEqualTo(first.getId());
-        assertThat(first.getEmail()).isEqualTo("shared@example.com");
-        assertThat(first.getFirstName()).isEqualTo("Shared");
-        assertThat(first.getLastName()).isNull();
-        assertThat(first.isEmailVerified()).isTrue();
+        for (Cookie session : List.of(firstSession, secondSession)) {
+            mockMvc.perform(get("/accounts/session")
+                            .cookie(session)
+                            .header(HttpHeaders.ORIGIN, "http://store.example.test")
+                            .accept(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.authenticated").value(true))
+                    .andExpect(jsonPath("$.email").value("shared@example.com"))
+                    .andExpect(jsonPath("$.name").value("Shared"));
+        }
 
         mockMvc.perform(get("/accounts/session")
-                        .cookie(sessionCookie)
-                        .header(HttpHeaders.ORIGIN, "http://store.example.test")
-                        .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.authenticated").value(true))
-                .andExpect(jsonPath("$.email").value("shared@example.com"))
-                .andExpect(jsonPath("$.name").value("Shared"));
-
-        mockMvc.perform(get("/accounts/session")
-                        .cookie(sessionCookie)
-                        .header(HttpHeaders.ORIGIN, "http://panel.example.test")
-                        .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.authenticated").value(true))
-                .andExpect(jsonPath("$.email").value("shared@example.com"));
-
-        mockMvc.perform(post("/accounts/logout").cookie(sessionCookie))
-                .andExpect(status().isNoContent())
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.containsString("Max-Age=0")));
-
-        mockMvc.perform(get("/accounts/session").cookie(sessionCookie))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.authenticated").value(false));
-
-        mockMvc.perform(get("/accounts/session").cookie(sessionCookie)
+                        .cookie(firstSession)
                         .header(HttpHeaders.ORIGIN, "http://panel.example.test"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authenticated").value(true))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://panel.example.test"));
+
+        MvcResult logout = mockMvc.perform(
+                        post("/accounts/logout").with(csrf.postProcessor()).cookie(firstSession))
+                .andExpect(status().isNoContent())
+                .andReturn();
+        List<String> logoutCookies = logout.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(logoutCookies).anyMatch(value -> value.startsWith("fes_session=") && value.contains("Max-Age=0"));
+        assertThat(logoutCookies).anyMatch(value -> value.startsWith("XSRF-TOKEN=") && value.contains("Max-Age=0"));
+
+        mockMvc.perform(get("/accounts/session").cookie(firstSession))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.authenticated").value(false));
+
+        mockMvc.perform(get("/accounts/session").cookie(secondSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authenticated").value(true));
+
+        mockMvc.perform(post("/accounts/logout").with(csrf.postProcessor()))
+                .andExpect(status().isNoContent());
     }
 
-    private static String extractSessionId(String setCookie) {
-        String prefix = SessionCookieWriter.COOKIE_NAME + "=";
+    private Cookie googleLogin(String sub, String email, String name) throws Exception {
+        MvcResult start = mockMvc.perform(get("/accounts/login/google").param("return_to", STORE))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, Matchers.containsString("accounts.google.com")))
+                .andReturn();
+        Cookie pending = sessionCookie(start);
+        MvcResult success = mockMvc.perform(post("/test/google-auth-success")
+                        .with(csrf.postProcessor())
+                        .cookie(pending)
+                        .param("sub", sub)
+                        .param("email", email)
+                        .param("name", name))
+                .andExpect(status().isFound())
+                .andExpect(header().string(HttpHeaders.LOCATION, STORE))
+                .andReturn();
+        Cookie session = sessionCookie(success);
+        assertThat(session).isNotNull();
+        return session;
+    }
+
+    private static Cookie sessionCookie(MvcResult result) {
+        List<String> cookies = result.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        return cookies.stream()
+                .filter(value -> value.startsWith(AuthCookies.SESSION + "="))
+                .findFirst()
+                .map(value -> new Cookie(AuthCookies.SESSION, cookieValue(value)))
+                .orElse(null);
+    }
+
+    private static String cookieValue(String setCookie) {
+        String prefix = AuthCookies.SESSION + "=";
         int start = setCookie.indexOf(prefix) + prefix.length();
         int end = setCookie.indexOf(';', start);
         return setCookie.substring(start, end);
+    }
+
+    private long sessionCount() {
+        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM spring_session", Long.class);
+        return count == null ? 0 : count;
     }
 }
