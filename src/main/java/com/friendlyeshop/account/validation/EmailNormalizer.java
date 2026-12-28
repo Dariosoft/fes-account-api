@@ -2,7 +2,6 @@ package com.friendlyeshop.account.validation;
 
 import com.friendlyeshop.account.exception.InvalidAccountRequestException;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -11,16 +10,27 @@ public class EmailNormalizer {
 
     private static final int MAX_LENGTH = 320;
 
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-
     public String normalize(String rawEmail) {
         if (rawEmail == null) {
             throw new InvalidAccountRequestException(INVALID_MESSAGE);
         }
         String normalized = rawEmail.strip().toLowerCase(Locale.ROOT);
-        if (normalized.isEmpty() || normalized.length() > MAX_LENGTH || !EMAIL_PATTERN.matcher(normalized).matches()) {
+        if (normalized.isEmpty() || normalized.length() > MAX_LENGTH || !isValidEmail(normalized)) {
             throw new InvalidAccountRequestException(INVALID_MESSAGE);
         }
         return normalized;
+    }
+
+    private static boolean isValidEmail(String email) {
+        int atIndex = email.indexOf('@');
+        if (atIndex <= 0 || atIndex != email.lastIndexOf('@') || atIndex == email.length() - 1) {
+            return false;
+        }
+        if (email.chars().anyMatch(Character::isWhitespace)) {
+            return false;
+        }
+        String domain = email.substring(atIndex + 1);
+        int lastDotIndex = domain.lastIndexOf('.');
+        return lastDotIndex > 0 && lastDotIndex < domain.length() - 1;
     }
 }
