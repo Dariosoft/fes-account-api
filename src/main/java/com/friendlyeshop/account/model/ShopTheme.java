@@ -20,13 +20,13 @@ public class ShopTheme {
 
     public static final String DEFAULT_HEADER_BACKGROUND = "#f8f6f3";
 
-    public static final String DEFAULT_BACKGROUND = "#3f3a35";
+    public static final String DEFAULT_BACKGROUND = "#e9dbcd";
 
     public static final String DEFAULT_PRIMARY = "#5b544e";
 
     public static final String DEFAULT_HIGHLIGHT = "#bd7228";
 
-    public static final String DEFAULT_CARD = "#d9d3cd";
+    public static final String DEFAULT_CARD = "#f5f5f5";
 
     @Id
     private UUID id;

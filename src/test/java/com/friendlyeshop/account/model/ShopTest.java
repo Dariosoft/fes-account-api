@@ -69,10 +69,10 @@ class ShopTest {
     @Test
     void exposesDefaultColorValues() {
         assertThat(ShopTheme.DEFAULT_HEADER_BACKGROUND).isEqualTo("#f8f6f3");
-        assertThat(ShopTheme.DEFAULT_BACKGROUND).isEqualTo("#3f3a35");
+        assertThat(ShopTheme.DEFAULT_BACKGROUND).isEqualTo("#e9dbcd");
         assertThat(ShopTheme.DEFAULT_PRIMARY).isEqualTo("#5b544e");
         assertThat(ShopTheme.DEFAULT_HIGHLIGHT).isEqualTo("#bd7228");
-        assertThat(ShopTheme.DEFAULT_CARD).isEqualTo("#d9d3cd");
+        assertThat(ShopTheme.DEFAULT_CARD).isEqualTo("#f5f5f5");
         assertThat(ShopTheme.HEX_COLOR_PATTERN).isEqualTo("^#[0-9a-fA-F]{6}$");
     }
 

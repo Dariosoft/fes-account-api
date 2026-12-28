@@ -4,29 +4,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.friendlyeshop.account.config.AuthConfig;
 import com.friendlyeshop.account.exception.InvalidShopImageException;
 import com.friendlyeshop.account.exception.InvalidShopRequestException;
-import com.friendlyeshop.account.exception.NotAuthenticatedException;
 import com.friendlyeshop.account.exception.ShopNotFoundException;
 import com.friendlyeshop.account.exception.StorageUnavailableException;
-import com.friendlyeshop.account.http.cookie.SessionCookieWriter;
+import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.model.dto.out.ShopResponse;
 import com.friendlyeshop.account.model.dto.out.ShopThemeResponse;
+import com.friendlyeshop.account.security.AccountUserDetails;
+import com.friendlyeshop.account.security.AccountUserDetailsService;
+import com.friendlyeshop.account.service.GoogleLoginService;
 import com.friendlyeshop.account.service.ShopService;
-import jakarta.servlet.http.Cookie;
+import com.friendlyeshop.account.testsupport.SecurityWebTestConfig;
 import java.io.ByteArrayInputStream;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -36,16 +39,17 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
-@WebMvcTest(controllers = {ShopController.class, PublicShopController.class})@Import(AuthConfig.class)
+@WebMvcTest(controllers = {ShopController.class, PublicShopController.class})
+@Import(SecurityWebTestConfig.class)
 class ShopControllerTest {
     private static final UUID ACCOUNT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
-
-    private static final UUID SESSION_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     private static final String SHOP_SLUG = "slug-actual-aB3x";
 
@@ -64,11 +68,17 @@ class ShopControllerTest {
     @MockitoBean
     private ShopService shopService;
 
+    @MockitoBean
+    private AccountUserDetailsService accountUserDetailsService;
+
+    @MockitoBean
+    private GoogleLoginService googleLoginService;
+
     @Test
     void ownShopReturnsVisualFieldsWhenAuthenticated() throws Exception {
-        when(shopService.readOwnShop(SESSION_ID)).thenReturn(SHOP);
+        when(shopService.readOwnShop(ACCOUNT_ID)).thenReturn(SHOP);
 
-        mockMvc.perform(get("/accounts/shop").cookie(sessionCookie()))
+        mockMvc.perform(get("/accounts/shop").with(authentication(accountAuthentication())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sellerAccountId").value(ACCOUNT_ID.toString()))
                 .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
@@ -81,30 +91,31 @@ class ShopControllerTest {
 
     @Test
     void ownShopRequiresSession() throws Exception {
-        when(shopService.readOwnShop(null)).thenThrow(new NotAuthenticatedException());
-
         mockMvc.perform(get("/accounts/shop"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"))
+                .andExpect(jsonPath("$.message")
+                        .value("Necesitás iniciar sesión para administrar tu tienda."));
+        verifyNoInteractions(shopService);
     }
 
     @Test
     void savingShopDelegatesMultipartRequest() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class))).thenReturn(SHOP);
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class))).thenReturn(SHOP);
 
         mockMvc.perform(shopForm("  Tienda de Ada  ", "#111111")
                         .param("description", "  Cosas bonitas  ")
                         .param("slug", "  mi-marca  ")
                         .param("publicId", "aB3x")
                         .file(new MockMultipartFile("logo", "logo.png", "image/png", "data".getBytes()))
-                        .cookie(sessionCookie()))
+                        .with(authentication(accountAuthentication())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slug").value("tienda-de-ada"))
                 .andExpect(jsonPath("$.publicId").value("aB3x"))
                 .andExpect(jsonPath("$.name").value("Tienda de Ada"));
 
         ArgumentCaptor<ShopDetails> captor = ArgumentCaptor.forClass(ShopDetails.class);
-        verify(shopService).saveOwnShop(eq(SESSION_ID), captor.capture());
+        verify(shopService).saveOwnShop(eq(ACCOUNT_ID), captor.capture());
         ShopDetails details = captor.getValue();
         assertThat(details.name()).isEqualTo("Tienda de Ada");
         assertThat(details.description()).isEqualTo("Cosas bonitas");
@@ -116,23 +127,20 @@ class ShopControllerTest {
 
     @Test
     void savingShopAcceptsOmittedSlugAndPublicId() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class))).thenReturn(SHOP);
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class))).thenReturn(SHOP);
 
-        mockMvc.perform(shopForm("Tienda", "#111111").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<ShopDetails> captor = ArgumentCaptor.forClass(ShopDetails.class);
-        verify(shopService).saveOwnShop(eq(SESSION_ID), captor.capture());
+        verify(shopService).saveOwnShop(eq(ACCOUNT_ID), captor.capture());
         assertThat(captor.getValue().slug()).isNull();
         assertThat(captor.getValue().publicId()).isNull();
     }
 
     @Test
     void savingShopRequiresSession() throws Exception {
-        when(shopService.saveOwnShop(isNull(), any(ShopDetails.class)))
-                .thenThrow(new NotAuthenticatedException());
-
-        mockMvc.perform(shopForm("Tienda", "#111111"))
+        mockMvc.perform(shopFormWithoutAuthentication("Tienda", "#111111"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
     }
@@ -274,11 +282,11 @@ class ShopControllerTest {
 
     @Test
     void mapsInvalidSlugTo400() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class)))
                 .thenThrow(new InvalidShopRequestException(
                         "El slug solo puede tener minúsculas, números y guiones simples de hasta 80 caracteres."));
 
-        mockMvc.perform(shopForm("Tienda", "#111111").param("slug", "Mi Tienda").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111").param("slug", "Mi Tienda"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value(
@@ -287,10 +295,10 @@ class ShopControllerTest {
 
     @Test
     void mapsReservedSlugTo400() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class)))
                 .thenThrow(new InvalidShopRequestException("Ese slug está reservado. Elegí otro."));
 
-        mockMvc.perform(shopForm("Tienda", "#111111").param("slug", "admin").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111").param("slug", "admin"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("Ese slug está reservado. Elegí otro."));
@@ -298,11 +306,11 @@ class ShopControllerTest {
 
     @Test
     void mapsImmutablePublicIdTo400() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class)))
                 .thenThrow(new InvalidShopRequestException(
                         "El identificador público de la tienda no se puede cambiar."));
 
-        mockMvc.perform(shopForm("Tienda", "#111111").param("publicId", "ZZZZ").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111").param("publicId", "ZZZZ"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value(
@@ -311,10 +319,10 @@ class ShopControllerTest {
 
     @Test
     void mapsInvalidLogoTypeTo400() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class)))
                 .thenThrow(new InvalidShopImageException("El logo debe ser una imagen PNG, JPG o WebP."));
 
-        mockMvc.perform(shopForm("Tienda", "#111111").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("El logo debe ser una imagen PNG, JPG o WebP."));
@@ -322,10 +330,10 @@ class ShopControllerTest {
 
     @Test
     void mapsLogoTooLargeTo400() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class)))
                 .thenThrow(new InvalidShopImageException("El logo no puede superar los 10 MB."));
 
-        mockMvc.perform(shopForm("Tienda", "#111111").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("El logo no puede superar los 10 MB."));
@@ -333,11 +341,11 @@ class ShopControllerTest {
 
     @Test
     void mapsLogoConflictTo400() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class)))
                 .thenThrow(new InvalidShopRequestException(
                         "No puedes subir un logo y quitarlo en la misma operación."));
 
-        mockMvc.perform(shopForm("Tienda", "#111111").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message")
@@ -346,24 +354,36 @@ class ShopControllerTest {
 
     @Test
     void mapsStorageUnavailableTo503() throws Exception {
-        when(shopService.saveOwnShop(eq(SESSION_ID), any(ShopDetails.class)))
+        when(shopService.saveOwnShop(eq(ACCOUNT_ID), any(ShopDetails.class)))
                 .thenThrow(new StorageUnavailableException(
                         "No pudimos guardar o leer el logo. Intentá de nuevo.", new RuntimeException("down")));
 
-        mockMvc.perform(shopForm("Tienda", "#111111").cookie(sessionCookie()))
+        mockMvc.perform(shopForm("Tienda", "#111111"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("STORAGE_UNAVAILABLE"));
     }
 
     private void assertValidationError(MockMultipartHttpServletRequestBuilder request, String expectedMessage)
             throws Exception {
-        mockMvc.perform(request.cookie(sessionCookie()))
+        mockMvc.perform(request.with(authentication(accountAuthentication())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value(expectedMessage));
     }
 
     private static MockMultipartHttpServletRequestBuilder shopForm(String name, String headerBackground) {
+        return shopFormFields(name, headerBackground)
+                .with(csrf())
+                .with(authentication(accountAuthentication()));
+    }
+
+    private static MockMultipartHttpServletRequestBuilder shopFormWithoutAuthentication(
+            String name, String headerBackground) {
+        return shopFormFields(name, headerBackground).with(csrf());
+    }
+
+    private static MockMultipartHttpServletRequestBuilder shopFormFields(
+            String name, String headerBackground) {
         MockMultipartHttpServletRequestBuilder builder = multipart(HttpMethod.PUT, "/accounts/shop")
                 .param("headerBackground", headerBackground)
                 .param("background", "#222222")
@@ -376,7 +396,16 @@ class ShopControllerTest {
         return builder;
     }
 
-    private static Cookie sessionCookie() {
-        return new Cookie(SessionCookieWriter.COOKIE_NAME, SESSION_ID.toString());
+    private static Authentication accountAuthentication() {
+        Account account = mock(Account.class);
+        when(account.getId()).thenReturn(ACCOUNT_ID);
+        when(account.getEmail()).thenReturn("ada@example.com");
+        when(account.composeName()).thenReturn("Ada");
+        when(account.getPasswordHash()).thenReturn("hash");
+        when(account.isEmailVerified()).thenReturn(true);
+        when(account.getRole()).thenReturn("USER");
+        AccountUserDetails principal = AccountUserDetails.from(account);
+        return UsernamePasswordAuthenticationToken.authenticated(
+                principal, null, principal.getAuthorities());
     }
 }

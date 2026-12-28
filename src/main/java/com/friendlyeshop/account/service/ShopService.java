@@ -5,13 +5,11 @@ import com.friendlyeshop.account.client.storage.StoredImage;
 import com.friendlyeshop.account.config.AuthProperties;
 import com.friendlyeshop.account.exception.InvalidShopImageException;
 import com.friendlyeshop.account.exception.InvalidShopRequestException;
-import com.friendlyeshop.account.exception.NotAuthenticatedException;
 import com.friendlyeshop.account.exception.ShopNotFoundException;
 import com.friendlyeshop.account.model.Shop;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
 import com.friendlyeshop.account.model.dto.in.ShopIdentityDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
-import com.friendlyeshop.account.model.dto.out.SessionResponse;
 import com.friendlyeshop.account.model.dto.out.ShopResponse;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.ShopRepository;
@@ -51,8 +49,6 @@ public class ShopService {
 
     private final AccountRepository accountRepository;
 
-    private final SessionService sessionService;
-
     private final ImageStorage imageStorage;
 
     private final AuthProperties authProperties;
@@ -64,14 +60,12 @@ public class ShopService {
     public ShopService(
             ShopRepository shopRepository,
             AccountRepository accountRepository,
-            SessionService sessionService,
             ImageStorage imageStorage,
             AuthProperties authProperties,
             ShopSlugService shopSlugService,
             ShopPublicIdGenerator shopPublicIdGenerator) {
         this.shopRepository = shopRepository;
         this.accountRepository = accountRepository;
-        this.sessionService = sessionService;
         this.imageStorage = imageStorage;
         this.authProperties = authProperties;
         this.shopSlugService = shopSlugService;
@@ -79,16 +73,14 @@ public class ShopService {
     }
 
     @Transactional(readOnly = true)
-    public ShopResponse readOwnShop(UUID sessionId) {
-        UUID accountId = requireAccountId(sessionId);
+    public ShopResponse readOwnShop(UUID accountId) {
         Shop shop = shopRepository.findByAccountId(accountId)
                 .orElseThrow(ShopNotFoundException::ownShopMissing);
         return response(shop, accountId);
     }
 
     @Transactional
-    public ShopResponse saveOwnShop(UUID sessionId, ShopDetails details) {
-        UUID accountId = requireAccountId(sessionId);
+    public ShopResponse saveOwnShop(UUID accountId, ShopDetails details) {
         validateLogo(details);
         Instant now = Instant.now();
         Shop shop = shopRepository.findByAccountId(accountId)
@@ -210,13 +202,5 @@ public class ShopService {
 
     private static boolean hasUploadedLogo(MultipartFile logo) {
         return logo != null && !logo.isEmpty();
-    }
-
-    private UUID requireAccountId(UUID sessionId) {
-        SessionResponse session = sessionService.read(sessionId);
-        if (!session.authenticated() || session.id() == null) {
-            throw new NotAuthenticatedException();
-        }
-        return session.id();
     }
 }

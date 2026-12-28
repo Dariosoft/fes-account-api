@@ -1,4 +1,8 @@
 spring:
+  session:
+    timeout: 30d
+    jdbc:
+      initialize-schema: never
   jpa:
     hibernate:
       ddl-auto: validate

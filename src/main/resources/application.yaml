@@ -13,6 +13,10 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 12MB
+  session:
+    timeout: 30d
+    jdbc:
+      initialize-schema: never
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}

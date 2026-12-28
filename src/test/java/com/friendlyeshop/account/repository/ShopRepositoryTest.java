@@ -141,7 +141,7 @@ class ShopRepositoryTest {
     }
 
     private UUID seedAccount(String googleSub, String email) {
-        Account account = accountRepository.saveAndFlush(Account.open(googleSub, email, "Tienda User", NOW));
+        Account account = accountRepository.saveAndFlush(Account.openGoogle(googleSub, email, "Tienda User", NOW));
         return account.getId();
     }
 }
