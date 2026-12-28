@@ -33,7 +33,8 @@ public final class SameSiteCsrfTokenRepository implements CsrfTokenRepository {
     public void saveToken(CsrfToken token, HttpServletRequest request, HttpServletResponse response) {
         String value = token == null ? "" : token.getToken();
         ResponseCookie.ResponseCookieBuilder cookie = ResponseCookie.from(AuthCookies.CSRF, value)
-                .httpOnly(false)
+                // CSRF cookie must stay readable by JS so frontends can send X-XSRF-TOKEN.
+                .httpOnly(false) // NOSONAR
                 .path("/")
                 .domain(authProperties.getSessionCookieDomain())
                 .sameSite("Lax")

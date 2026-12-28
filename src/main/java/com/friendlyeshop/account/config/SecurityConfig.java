@@ -160,7 +160,8 @@ public class SecurityConfig {
 
     @Bean
     public CsrfTokenRepository csrfTokenRepository(AuthProperties authProperties) {
-        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        // CSRF cookie must be readable by JS so frontends can send X-XSRF-TOKEN.
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse(); // NOSONAR
         repository.setCookieName(AuthCookies.CSRF);
         repository.setHeaderName(AuthCookies.CSRF_HEADER);
         repository.setCookiePath("/");
