@@ -4,6 +4,7 @@ import com.friendlyeshop.account.model.dto.out.ErrorResponse;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -34,6 +35,8 @@ public class GlobalExceptionHandler {
 
     static final String LOGO_TOO_LARGE_MESSAGE = "El logo no puede superar los 10 MB.";
 
+    static final String UNREADABLE_BODY_MESSAGE = "La solicitud no es válida.";
+
     @ExceptionHandler(NotAuthenticatedException.class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     public ErrorResponse handleNotAuthenticated(NotAuthenticatedException exception) {
@@ -55,6 +58,24 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidAccountRequestException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ErrorResponse handleInvalidAccountRequest(InvalidAccountRequestException exception) {
+        return ErrorResponse.from(VALIDATION_ERROR, exception.getMessage());
+    }
+
+    @ExceptionHandler(AddressNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse handleAddressNotFound(AddressNotFoundException exception) {
+        return ErrorResponse.from(AddressNotFoundException.ERROR_CODE, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidAddressRequestException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleInvalidAddressRequest(InvalidAddressRequestException exception) {
+        return ErrorResponse.from(VALIDATION_ERROR, exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidShopSpecRequestException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleInvalidShopSpecRequest(InvalidShopSpecRequestException exception) {
         return ErrorResponse.from(VALIDATION_ERROR, exception.getMessage());
     }
 
@@ -116,6 +137,12 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ErrorResponse handleInvalidShopRequest(InvalidShopRequestException exception) {
         return ErrorResponse.from(VALIDATION_ERROR, exception.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleUnreadableBody(HttpMessageNotReadableException exception) {
+        return ErrorResponse.from(VALIDATION_ERROR, UNREADABLE_BODY_MESSAGE);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

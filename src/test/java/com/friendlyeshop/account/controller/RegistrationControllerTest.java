@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class RegistrationControllerTest {
     private static final String BODY = """
             {"email":"ada@example.com","password":"password123","firstName":"Ada",
-             "lastName":"Lovelace","phone":"+54 11","return_to":"http://store.example.test"}
+             "lastName":"Lovelace","return_to":"http://store.example.test"}
             """;
 
     @Autowired

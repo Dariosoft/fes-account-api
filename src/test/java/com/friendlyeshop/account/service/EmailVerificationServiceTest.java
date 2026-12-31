@@ -69,7 +69,7 @@ class EmailVerificationServiceTest {
     @Test
     void verifyConsumesTokenMarksEmailVerifiedAndReturnsReturnToWithAccount() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
         AccountToken token = AccountToken.issue(
                 account.getId(), AccountTokenType.EMAIL_VERIFICATION, "hash", STORE, NOW);
         when(accountTokenService.consume(eq("raw-token"), eq(AccountTokenType.EMAIL_VERIFICATION), any()))
@@ -122,7 +122,7 @@ class EmailVerificationServiceTest {
     void resendIsNeutralForUnknownOrVerifiedAccounts() {
         when(accountRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
         Account verified = Account.openManual(
-                "verified@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "verified@example.com", "hash", "Ada", "Lovelace", NOW);
         verified.verifyEmail(NOW);
         when(accountRepository.findByEmail("verified@example.com")).thenReturn(Optional.of(verified));
 
@@ -138,7 +138,7 @@ class EmailVerificationServiceTest {
     @Test
     void resendForUnverifiedAccountIssuesNewTokenAndEnqueuesVerificationEmail() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
         when(accountRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(account));
         when(accountTokenService.issue(eq(account.getId()), eq(AccountTokenType.EMAIL_VERIFICATION),
                 eq(STORE), any()))
@@ -163,7 +163,7 @@ class EmailVerificationServiceTest {
     @Test
     void resendPropagatesOutboxUnavailableException() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
         when(accountRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(account));
         when(accountTokenService.issue(any(), any(), any(), any())).thenReturn("raw-token");
         when(emailLinkBuilder.verifyEmail(any(), any()))

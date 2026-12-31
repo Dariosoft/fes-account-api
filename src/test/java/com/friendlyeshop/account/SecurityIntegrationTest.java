@@ -87,6 +87,29 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void addressesAndOwnShopSpecsRequireSessionWhileByAccountReadIsPublic() throws Exception {
+        CsrfTestSupport csrf = CsrfTestSupport.fetch(mockMvc);
+        mockMvc.perform(get("/accounts/addresses"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
+        mockMvc.perform(get("/accounts/shop-specs"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/accounts/shop-specs")
+                        .with(csrf.postProcessor())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"whatsappPhone\":null,\"contactEmail\":\"owner@example.com\","
+                                + "\"contactMethod\":\"email\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("AUTH_REQUIRED"));
+
+        mockMvc.perform(get("/accounts/shop-specs/by-account/{accountId}", java.util.UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("ACCOUNT_NOT_FOUND"));
+    }
+
+    @Test
     void csrfCookieIsReadableAndLogoutRequiresValidToken() throws Exception {
         MvcResult session = mockMvc.perform(get("/accounts/session"))
                 .andExpect(status().isOk())
@@ -248,7 +271,7 @@ class SecurityIntegrationTest {
     private void seedManualAccount(String email) {
         Instant now = Instant.now();
         Account account = Account.openManual(
-                email, passwordEncoder.encode("password123"), "Ada", "Lovelace", null, now);
+                email, passwordEncoder.encode("password123"), "Ada", "Lovelace", now);
         account.verifyEmail(now);
         accountRepository.save(account);
     }

@@ -165,6 +165,6 @@ class AccountTokenRepositoryTest {
     }
 
     private Account seedAccount(String email) {
-        return accountRepository.saveAndFlush(Account.openManual(email, "hash", "Ada", "Lovelace", null, NOW));
+        return accountRepository.saveAndFlush(Account.openManual(email, "hash", "Ada", "Lovelace", NOW));
     }
 }

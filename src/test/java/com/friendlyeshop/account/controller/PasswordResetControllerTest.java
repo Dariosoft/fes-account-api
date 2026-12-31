@@ -123,7 +123,7 @@ class PasswordResetControllerTest {
     @Test
     void resetReturns200WithReturnToAndOpensSession() throws Exception {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, Instant.now());
+                "ada@example.com", "hash", "Ada", "Lovelace", Instant.now());
         when(passwordResetService.reset("valid-token", "password123"))
                 .thenReturn(new FlowResult(STORE, account));
 

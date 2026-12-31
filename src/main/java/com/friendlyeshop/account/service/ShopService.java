@@ -16,6 +16,7 @@ import com.friendlyeshop.account.repository.ShopRepository;
 import com.friendlyeshop.account.util.UrlUtils;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -57,19 +58,23 @@ public class ShopService {
 
     private final ShopPublicIdGenerator shopPublicIdGenerator;
 
+    private final ShopSpecSeeder shopSpecSeeder;
+
     public ShopService(
             ShopRepository shopRepository,
             AccountRepository accountRepository,
             ImageStorage imageStorage,
             AuthProperties authProperties,
             ShopSlugService shopSlugService,
-            ShopPublicIdGenerator shopPublicIdGenerator) {
+            ShopPublicIdGenerator shopPublicIdGenerator,
+            ShopSpecSeeder shopSpecSeeder) {
         this.shopRepository = shopRepository;
         this.accountRepository = accountRepository;
         this.imageStorage = imageStorage;
         this.authProperties = authProperties;
         this.shopSlugService = shopSlugService;
         this.shopPublicIdGenerator = shopPublicIdGenerator;
+        this.shopSpecSeeder = shopSpecSeeder;
     }
 
     @Transactional(readOnly = true)
@@ -83,11 +88,23 @@ public class ShopService {
     public ShopResponse saveOwnShop(UUID accountId, ShopDetails details) {
         validateLogo(details);
         Instant now = Instant.now();
-        Shop shop = shopRepository.findByAccountId(accountId)
+        Optional<Shop> existingShop = shopRepository.findByAccountId(accountId);
+        Shop shop = existingShop
                 .map(existing -> updateExistingShop(existing, details, now))
                 .orElseGet(() -> createShop(accountId, details, now));
         applyLogo(shop, details);
-        return response(shopRepository.save(shop), accountId);
+        Shop savedShop = shopRepository.save(shop);
+        if (existingShop.isEmpty()) {
+            seedShopSpecs(accountId, savedShop.getId());
+        }
+        return response(savedShop, accountId);
+    }
+
+    private void seedShopSpecs(UUID accountId, UUID shopId) {
+        String ownerEmail = accountRepository.findById(accountId)
+                .orElseThrow(ShopNotFoundException::accountMissing)
+                .getEmail();
+        shopSpecSeeder.seedForShop(shopId, ownerEmail);
     }
 
     private Shop createShop(UUID accountId, ShopDetails details, Instant now) {

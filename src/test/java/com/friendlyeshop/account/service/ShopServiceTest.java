@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -16,6 +17,7 @@ import com.friendlyeshop.account.config.AuthProperties;
 import com.friendlyeshop.account.exception.InvalidShopImageException;
 import com.friendlyeshop.account.exception.InvalidShopRequestException;
 import com.friendlyeshop.account.exception.ShopNotFoundException;
+import com.friendlyeshop.account.model.Account;
 import com.friendlyeshop.account.model.Shop;
 import com.friendlyeshop.account.model.dto.in.ShopDetails;
 import com.friendlyeshop.account.model.dto.in.ShopIdentityDetails;
@@ -66,6 +68,9 @@ class ShopServiceTest {
     @Mock
     private ShopPublicIdGenerator shopPublicIdGenerator;
 
+    @Mock
+    private ShopSpecSeeder shopSpecSeeder;
+
     private AuthProperties authProperties;
 
     private ShopService shopService;
@@ -76,8 +81,10 @@ class ShopServiceTest {
         authProperties.setPublicApiBaseUrl(BASE_URL);
         shopService = new ShopService(
                 shopRepository, accountRepository, imageStorage, authProperties,
-                new ShopSlugService(new ShopSlugValidator()), shopPublicIdGenerator);
+                new ShopSlugService(new ShopSlugValidator()), shopPublicIdGenerator, shopSpecSeeder);
         lenient().when(shopPublicIdGenerator.generate()).thenReturn("aB3x");
+        Account owner = Account.openManual("owner@example.com", "hash", "Owner", "User", NOW);
+        lenient().when(accountRepository.findById(any(UUID.class))).thenReturn(Optional.of(owner));
     }
 
     @Test
@@ -140,7 +147,8 @@ class ShopServiceTest {
         when(shopRepository.existsByPublicId(anyString())).thenReturn(true, false);
         ShopService serviceWithRealGenerator = new ShopService(
                 shopRepository, accountRepository, imageStorage, authProperties,
-                new ShopSlugService(new ShopSlugValidator()), new ShopPublicIdGenerator(shopRepository));
+                new ShopSlugService(new ShopSlugValidator()), new ShopPublicIdGenerator(shopRepository),
+                shopSpecSeeder);
 
         serviceWithRealGenerator.saveOwnShop(ACCOUNT_ID, details("Tienda de Ada", null));
 
@@ -518,6 +526,45 @@ class ShopServiceTest {
         ShopResponse response = shopService.readOwnShop(ACCOUNT_ID);
 
         assertThat(response.logoUrl()).isEqualTo(BASE_URL + "/accounts/shops/" + ACCOUNT_ID + "/image");
+    }
+
+    @Test
+    void firstSaveSeedsShopSpecsWithTheOwnerEmail() {
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        Account owner = Account.openManual("ada@example.com", "hash", "Ada", "Lovelace", NOW);
+        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(owner));
+
+        shopService.saveOwnShop(ACCOUNT_ID, details("Tienda", null));
+
+        Shop saved = captureSavedShop();
+        verify(shopSpecSeeder).seedForShop(saved.getId(), "ada@example.com");
+    }
+
+    @Test
+    void updateDoesNotSeedShopSpecsAgain() {
+        Shop existing = openShop(ACCOUNT_ID, details("Vieja", null));
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(existing));
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        shopService.saveOwnShop(ACCOUNT_ID, details("Nueva", null));
+
+        verify(shopSpecSeeder, never()).seedForShop(any(UUID.class), anyString());
+    }
+
+    @Test
+    void seederFailurePropagatesAfterSavingTheShop() {
+        when(shopRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
+        when(shopRepository.save(any(Shop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(new IllegalStateException("seeder failed"))
+                .when(shopSpecSeeder).seedForShop(any(UUID.class), anyString());
+
+        assertThatThrownBy(() -> shopService.saveOwnShop(ACCOUNT_ID, details("Tienda", null)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("seeder failed");
+
+        verify(shopRepository).save(any(Shop.class));
+        verify(shopSpecSeeder).seedForShop(any(UUID.class), anyString());
     }
 
     private static Shop openShop(UUID accountId, ShopDetails details) {

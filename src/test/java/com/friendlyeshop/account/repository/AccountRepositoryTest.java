@@ -53,8 +53,8 @@ class AccountRepositoryTest {
     @Test
     void allowsMultipleManualAccountsWithNullGoogleSubject() {
         Instant now = Instant.parse("2026-09-26T12:00:00Z");
-        Account first = Account.openManual("one@example.com", "hash-1", "One", "User", null, now);
-        Account second = Account.openManual("two@example.com", "hash-2", "Two", "User", null, now);
+        Account first = Account.openManual("one@example.com", "hash-1", "One", "User", now);
+        Account second = Account.openManual("two@example.com", "hash-2", "Two", "User", now);
 
         accountRepository.saveAndFlush(first);
         accountRepository.saveAndFlush(second);

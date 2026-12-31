@@ -453,7 +453,7 @@ class ManualAccountAcceptanceTest {
     private static String registerBody(String email, String firstName, String lastName) {
         return """
                 {"email":"%s","password":"password123","firstName":"%s","lastName":"%s",
-                 "phone":"+54 11","return_to":"%s"}
+                 "return_to":"%s"}
                 """.formatted(email, firstName, lastName, STORE);
     }
 

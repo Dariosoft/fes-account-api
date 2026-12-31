@@ -76,6 +76,38 @@ class ShopExceptionHandlerTest {
     }
 
     @Test
+    void mapsMissingShopSpecsTo404() throws Exception {
+        mockMvc.perform(get("/probe/shop-specs-missing"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("SHOP_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("La tienda indicada no tiene configuración."));
+    }
+
+    @Test
+    void mapsAddressNotFoundTo404() throws Exception {
+        mockMvc.perform(get("/probe/address-not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("ADDRESS_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("La dirección no existe."));
+    }
+
+    @Test
+    void mapsInvalidAddressRequestTo400() throws Exception {
+        mockMvc.perform(get("/probe/invalid-address"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("La calle es obligatoria."));
+    }
+
+    @Test
+    void mapsInvalidShopSpecRequestTo400() throws Exception {
+        mockMvc.perform(get("/probe/invalid-shop-spec"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("El método de contacto debe ser email o whatsapp."));
+    }
+
+    @Test
     void mapsInvalidBodyTo400WithSpanishMessage() throws Exception {
         mockMvc.perform(post("/probe/validate")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -159,6 +191,26 @@ class ShopExceptionHandlerTest {
         @GetMapping("/probe/shop-link-missing")
         public void shopLinkMissing() {
             throw ShopNotFoundException.shopLinkMissing();
+        }
+
+        @GetMapping("/probe/shop-specs-missing")
+        public void shopSpecsMissing() {
+            throw ShopNotFoundException.shopSpecsMissing();
+        }
+
+        @GetMapping("/probe/address-not-found")
+        public void addressNotFound() {
+            throw new AddressNotFoundException();
+        }
+
+        @GetMapping("/probe/invalid-address")
+        public void invalidAddress() {
+            throw new InvalidAddressRequestException("La calle es obligatoria.");
+        }
+
+        @GetMapping("/probe/invalid-shop-spec")
+        public void invalidShopSpec() {
+            throw new InvalidShopSpecRequestException("El método de contacto debe ser email o whatsapp.");
         }
 
         @GetMapping("/probe/invalid-image")

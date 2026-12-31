@@ -57,7 +57,7 @@ class EmailVerificationControllerTest {
     @Test
     void verifyReturns200WithReturnToAndOpensSession() throws Exception {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, Instant.now());
+                "ada@example.com", "hash", "Ada", "Lovelace", Instant.now());
         when(emailVerificationService.verify("valid-token"))
                 .thenReturn(new FlowResult(STORE, account));
 
