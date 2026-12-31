@@ -100,7 +100,8 @@ public class SecurityConfig {
                                 GOOGLE_LOGIN_PATH + "/google",
                                 GOOGLE_CALLBACK_PATH,
                                 "/accounts/session",
-                                "/accounts/shops/**")
+                                "/accounts/shops/**",
+                                "/accounts/shop-specs/by-account/**")
                         .permitAll()
                         .requestMatchers("/actuator/**", "/error").permitAll()
                         .requestMatchers("/accounts/**").authenticated()

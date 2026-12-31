@@ -83,7 +83,7 @@ class RegistrationServiceTest {
         when(emailLinkBuilder.verifyEmail(STORE, "raw-token")).thenReturn(ACTION_URL);
 
         ReturnToResponse response = service().register(new RegisterRequest(
-                "  Ada@Example.COM ", "password123", " Ada ", " Lovelace ", " +54 11 ", STORE));
+                "  Ada@Example.COM ", "password123", " Ada ", " Lovelace ", STORE));
 
         assertThat(response.returnTo()).isEqualTo(STORE);
         ArgumentCaptor<Account> savedAccount = ArgumentCaptor.forClass(Account.class);
@@ -93,7 +93,6 @@ class RegistrationServiceTest {
         assertThat(account.getPasswordHash()).isEqualTo("bcrypt-hash");
         assertThat(account.getFirstName()).isEqualTo("Ada");
         assertThat(account.getLastName()).isEqualTo("Lovelace");
-        assertThat(account.getPhone()).isEqualTo("+54 11");
         assertThat(account.isEmailVerified()).isFalse();
         assertThat(account.getGoogleSub()).isNull();
         verify(accountTokenService).issue(
@@ -125,22 +124,19 @@ class RegistrationServiceTest {
     @Test
     void rejectsInvalidDataPasswordOrReturnToWithoutEffects() {
         assertThatThrownBy(() -> service().register(new RegisterRequest(
-                "not-an-email", "password123", "Ada", "Lovelace", null, STORE)))
+                "not-an-email", "password123", "Ada", "Lovelace", STORE)))
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("Ingresá un email válido.");
         assertThatThrownBy(() -> service().register(new RegisterRequest(
-                "ada@example.com", "password123", " ", "Lovelace", null, STORE)))
+                "ada@example.com", "password123", " ", "Lovelace", STORE)))
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("El nombre debe tener entre 1 y 80 caracteres.");
         assertThatThrownBy(() -> service().register(new RegisterRequest(
-                "ada@example.com", "password123", "Ada", "Lovelace", "bad#phone", STORE)))
-                .isInstanceOf(InvalidAccountRequestException.class);
-        assertThatThrownBy(() -> service().register(new RegisterRequest(
-                "ada@example.com", "short", "Ada", "Lovelace", null, STORE)))
+                "ada@example.com", "short", "Ada", "Lovelace", STORE)))
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("La contraseña debe tener entre 8 y 128 caracteres.");
         assertThatThrownBy(() -> service().register(new RegisterRequest(
-                "ada@example.com", "password123", "Ada", "Lovelace", null, "http://evil.example")))
+                "ada@example.com", "password123", "Ada", "Lovelace", "http://evil.example")))
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("El destino de retorno no es válido.");
 
@@ -165,6 +161,6 @@ class RegistrationServiceTest {
     }
 
     private static RegisterRequest validRequest(String email) {
-        return new RegisterRequest(email, "password123", "Ada", "Lovelace", null, STORE);
+        return new RegisterRequest(email, "password123", "Ada", "Lovelace", STORE);
     }
 }

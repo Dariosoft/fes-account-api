@@ -27,7 +27,7 @@ class AccountUserDetailsServiceTest {
     @Test
     void normalizesEmailAndReturnsUserDetails() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, Instant.now());
+                "ada@example.com", "hash", "Ada", "Lovelace", Instant.now());
         when(accountRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(account));
 
         UserDetails details = service().loadUserByUsername("  Ada@Example.COM ");

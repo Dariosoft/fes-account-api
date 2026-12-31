@@ -22,6 +22,7 @@ import com.friendlyeshop.account.model.dto.in.ShopIdentityDetails;
 import com.friendlyeshop.account.model.dto.in.ShopImageContentDetails;
 import com.friendlyeshop.account.repository.AccountRepository;
 import com.friendlyeshop.account.repository.ShopRepository;
+import com.friendlyeshop.account.repository.ShopSpecRepository;
 import com.friendlyeshop.account.testsupport.CsrfTestSupport;
 import jakarta.servlet.http.Cookie;
 import java.io.ByteArrayInputStream;
@@ -75,6 +76,9 @@ class AccountShopAcceptanceTest {
     private ShopRepository shopRepository;
 
     @Autowired
+    private ShopSpecRepository shopSpecRepository;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
@@ -90,6 +94,7 @@ class AccountShopAcceptanceTest {
 
     @BeforeEach
     void cleanDatabase() throws Exception {
+        shopSpecRepository.deleteAll();
         shopRepository.deleteAll();
         jdbcTemplate.update("DELETE FROM spring_session");
         accountRepository.deleteAll();
@@ -336,7 +341,7 @@ class AccountShopAcceptanceTest {
     private Account seedAccount(String email, String displayName) {
         Instant now = Instant.now();
         Account account = Account.openManual(
-                email, passwordEncoder.encode("password123"), displayName, "Seller", null, now);
+                email, passwordEncoder.encode("password123"), displayName, "Seller", now);
         account.verifyEmail(now);
         return accountRepository.save(account);
     }

@@ -9,59 +9,39 @@ class AccountDataValidatorTest {
     private final AccountDataValidator validator = new AccountDataValidator(new EmailNormalizer());
 
     @Test
-    void normalizesEmailAndTrimsNameLastNameAndPhone() {
+    void normalizesEmailAndTrimsNameAndLastName() {
         AccountDataValidator.AccountData data = validator.validate(
-                "  Ada@Example.COM ", "  Ada ", "  Lovelace  ", " +54 11 (555) 123-4567 ");
+                "  Ada@Example.COM ", "  Ada ", "  Lovelace  ");
 
         assertThat(data.email()).isEqualTo("ada@example.com");
         assertThat(data.firstName()).isEqualTo("Ada");
         assertThat(data.lastName()).isEqualTo("Lovelace");
-        assertThat(data.phone()).isEqualTo("+54 11 (555) 123-4567");
     }
 
     @Test
     void acceptsNamesBetweenOneAndEightyCharacters() {
-        assertThat(validator.validate("a@b.com", "A", "B", null).firstName()).isEqualTo("A");
-        assertThat(validator.validate("a@b.com", "A".repeat(80), "B".repeat(80), null).lastName())
+        assertThat(validator.validate("a@b.com", "A", "B").firstName()).isEqualTo("A");
+        assertThat(validator.validate("a@b.com", "A".repeat(80), "B".repeat(80)).lastName())
                 .isEqualTo("B".repeat(80));
     }
 
     @Test
     void rejectsEmptyOrTooLongNames() {
-        assertThatThrownBy(() -> validator.validate("a@b.com", "   ", "B", null))
+        assertThatThrownBy(() -> validator.validate("a@b.com", "   ", "B"))
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("El nombre debe tener entre 1 y 80 caracteres.");
-        assertThatThrownBy(() -> validator.validate("a@b.com", "A".repeat(81), "B", null))
+        assertThatThrownBy(() -> validator.validate("a@b.com", "A".repeat(81), "B"))
                 .isInstanceOf(InvalidAccountRequestException.class);
-        assertThatThrownBy(() -> validator.validate("a@b.com", "A", "", null))
+        assertThatThrownBy(() -> validator.validate("a@b.com", "A", ""))
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("El apellido debe tener entre 1 y 80 caracteres.");
-        assertThatThrownBy(() -> validator.validate("a@b.com", "A", "B".repeat(81), null))
-                .isInstanceOf(InvalidAccountRequestException.class);
-    }
-
-    @Test
-    void treatsEmptyPhoneAsAbsent() {
-        assertThat(validator.validate("a@b.com", "A", "B", null).phone()).isNull();
-        assertThat(validator.validate("a@b.com", "A", "B", "   ").phone()).isNull();
-    }
-
-    @Test
-    void acceptsPhoneWithThirtyAllowedCharactersAndRejectsThirtyOneOrInvalidCharacters() {
-        assertThat(validator.validate("a@b.com", "A", "B", "1".repeat(30)).phone()).isEqualTo("1".repeat(30));
-        assertThatThrownBy(() -> validator.validate("a@b.com", "A", "B", "1".repeat(31)))
-                .isInstanceOf(InvalidAccountRequestException.class)
-                .hasMessage("El teléfono debe tener hasta 30 caracteres y solo puede contener "
-                        + "números, espacios, +, - y paréntesis.");
-        assertThatThrownBy(() -> validator.validate("a@b.com", "A", "B", "123#456"))
-                .isInstanceOf(InvalidAccountRequestException.class);
-        assertThatThrownBy(() -> validator.validate("a@b.com", "A", "B", "abc"))
+        assertThatThrownBy(() -> validator.validate("a@b.com", "A", "B".repeat(81)))
                 .isInstanceOf(InvalidAccountRequestException.class);
     }
 
     @Test
     void rejectsInvalidEmail() {
-        assertThatThrownBy(() -> validator.validate("not-an-email", "A", "B", null))
+        assertThatThrownBy(() -> validator.validate("not-an-email", "A", "B"))
                 .isInstanceOf(InvalidAccountRequestException.class)
                 .hasMessage("Ingresá un email válido.");
     }

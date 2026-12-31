@@ -12,7 +12,7 @@ class AccountUserDetailsTest {
     @Test
     void mapsVerifiedAccountFieldsAndRoleAuthority() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
         account.verifyEmail(NOW);
         UUID accountId = account.getId();
 
@@ -35,7 +35,7 @@ class AccountUserDetailsTest {
     @Test
     void unverifiedAccountIsDisabled() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
 
         AccountUserDetails details = AccountUserDetails.from(account);
 

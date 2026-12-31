@@ -114,7 +114,7 @@ class PasswordResetServiceTest {
     @Test
     void forgotManualAccountIssuesResetTokenAndEnqueuesPasswordResetEmail() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
         when(accountRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(account));
         when(accountTokenService.issue(eq(account.getId()), eq(AccountTokenType.PASSWORD_RESET),
                 eq(STORE), any()))
@@ -156,7 +156,7 @@ class PasswordResetServiceTest {
     @Test
     void forgotPropagatesOutboxUnavailableException() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
         when(accountRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(account));
         when(accountTokenService.issue(any(), any(), any(), any())).thenReturn("raw-token");
         when(emailLinkBuilder.resetPassword(any(), any())).thenReturn(ACTION_URL);
@@ -172,7 +172,7 @@ class PasswordResetServiceTest {
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
         String oldHash = encoder.encode("old-password123");
         Account account = Account.openManual(
-                "ada@example.com", oldHash, "Ada", "Lovelace", null, NOW);
+                "ada@example.com", oldHash, "Ada", "Lovelace", NOW);
         AccountToken token = AccountToken.issue(
                 account.getId(), AccountTokenType.PASSWORD_RESET, "hash", STORE, NOW);
         when(accountTokenService.consume(eq("raw-token"), eq(AccountTokenType.PASSWORD_RESET), any()))
@@ -238,7 +238,7 @@ class PasswordResetServiceTest {
     @Test
     void concurrentResetWithSameTokenSucceedsOnlyOnce() throws Exception {
         Account account = Account.openManual(
-                "ada@example.com", "old-hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "old-hash", "Ada", "Lovelace", NOW);
         String rawToken = "concurrent-reset-token";
         AccountTokenCodec codec = new AccountTokenCodec();
         AccountToken token = AccountToken.issue(

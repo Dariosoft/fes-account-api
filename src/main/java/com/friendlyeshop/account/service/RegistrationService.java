@@ -57,7 +57,7 @@ public class RegistrationService {
     @Transactional
     public ReturnToResponse register(RegisterRequest request) {
         AccountDataValidator.AccountData data = accountDataValidator.validate(
-                request.email(), request.firstName(), request.lastName(), request.phone());
+                request.email(), request.firstName(), request.lastName());
         passwordPolicy.validate(request.password());
         String returnTo = returnToValidator.requireAllowed(request.returnTo());
         if (accountRepository.existsByEmail(data.email())) {
@@ -69,7 +69,6 @@ public class RegistrationService {
                 passwordEncoder.encode(request.password()),
                 data.firstName(),
                 data.lastName(),
-                data.phone(),
                 now);
         Account savedAccount = accountRepository.save(account);
         String rawToken = accountTokenService.issue(

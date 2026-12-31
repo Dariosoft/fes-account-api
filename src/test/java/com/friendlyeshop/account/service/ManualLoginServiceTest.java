@@ -105,7 +105,7 @@ class ManualLoginServiceTest {
 
     private static Account verifiedAccount() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+                "ada@example.com", "hash", "Ada", "Lovelace", NOW);
         account.verifyEmail(NOW);
         return account;
     }

@@ -11,7 +11,7 @@ class AccountTest {
     @Test
     void openManualCreatesAnUnverifiedAccountWithoutGoogleSubject() {
         Account account = Account.openManual(
-                "ada@example.com", "bcrypt-hash", "Ada", "Lovelace", "+54 11 5555", NOW);
+                "ada@example.com", "bcrypt-hash", "Ada", "Lovelace", NOW);
 
         assertThat(account.getId()).isNotNull();
         assertThat(account.getGoogleSub()).isNull();
@@ -19,7 +19,6 @@ class AccountTest {
         assertThat(account.getPasswordHash()).isEqualTo("bcrypt-hash");
         assertThat(account.getFirstName()).isEqualTo("Ada");
         assertThat(account.getLastName()).isEqualTo("Lovelace");
-        assertThat(account.getPhone()).isEqualTo("+54 11 5555");
         assertThat(account.isEmailVerified()).isFalse();
         assertThat(account.getRole()).isEqualTo("USER");
         assertThat(account.getCreatedAt()).isEqualTo(NOW);
@@ -39,7 +38,7 @@ class AccountTest {
 
     @Test
     void linkGoogleSetsTheSubjectAndVerifiesTheEmail() {
-        Account account = Account.openManual("ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+        Account account = Account.openManual("ada@example.com", "hash", "Ada", "Lovelace", NOW);
 
         account.linkGoogle("google-sub-1", NOW.plusSeconds(60));
 
@@ -50,7 +49,7 @@ class AccountTest {
 
     @Test
     void verifyEmailMarksTheAccountAsVerified() {
-        Account account = Account.openManual("ada@example.com", "hash", "Ada", "Lovelace", null, NOW);
+        Account account = Account.openManual("ada@example.com", "hash", "Ada", "Lovelace", NOW);
 
         account.verifyEmail(NOW.plusSeconds(30));
 
@@ -72,7 +71,7 @@ class AccountTest {
     @Test
     void composeNameJoinsFirstNameAndLastNameWithoutExtraSpaces() {
         Account withLastName = Account.openManual(
-                "ada@example.com", "hash", " Ada ", " Lovelace ", null, NOW);
+                "ada@example.com", "hash", " Ada ", " Lovelace ", NOW);
         Account withoutLastName = Account.openGoogle("sub", "ada@example.com", "Ada", NOW);
 
         assertThat(withLastName.composeName()).isEqualTo("Ada Lovelace");
@@ -83,9 +82,9 @@ class AccountTest {
     void rejectsBlankRequiredValues() {
         assertThatThrownBy(() -> Account.openGoogle(" ", "a@example.com", "Ada", NOW))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Account.openManual("a@example.com", " ", "Ada", "Lovelace", null, NOW))
+        assertThatThrownBy(() -> Account.openManual("a@example.com", " ", "Ada", "Lovelace", NOW))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Account.openManual("a@example.com", "hash", "Ada", " ", null, NOW))
+        assertThatThrownBy(() -> Account.openManual("a@example.com", "hash", "Ada", " ", NOW))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

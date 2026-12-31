@@ -52,7 +52,8 @@ class SessionControllerTest {
                 .andExpect(jsonPath("$.authenticated").value(true))
                 .andExpect(jsonPath("$.id").value(accountId.toString()))
                 .andExpect(jsonPath("$.email").value("ada@example.com"))
-                .andExpect(jsonPath("$.name").value("Ada Lovelace"));
+                .andExpect(jsonPath("$.name").value("Ada Lovelace"))
+                .andExpect(jsonPath("$.phone").doesNotExist());
     }
 
     private static Authentication accountAuthentication(UUID accountId) {

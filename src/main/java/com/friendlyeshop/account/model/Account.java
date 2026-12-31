@@ -30,9 +30,6 @@ public class Account {
     @Column(name = "last_name", length = 80)
     private String lastName;
 
-    @Column(length = 30)
-    private String phone;
-
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified;
 
@@ -56,13 +53,11 @@ public class Account {
             String passwordHash,
             String firstName,
             String lastName,
-            String phone,
             Instant now) {
         Instant createdAt = Objects.requireNonNull(now, "now");
         Account account = baseAccount(email, firstName, createdAt);
         account.passwordHash = requireText(passwordHash, "passwordHash");
         account.lastName = requireText(lastName, "lastName");
-        account.phone = phone;
         account.emailVerified = false;
         return account;
     }

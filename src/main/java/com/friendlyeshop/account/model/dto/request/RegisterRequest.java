@@ -7,6 +7,5 @@ public record RegisterRequest(
         String password,
         String firstName,
         String lastName,
-        String phone,
         @JsonProperty("return_to") String returnTo) {
 }

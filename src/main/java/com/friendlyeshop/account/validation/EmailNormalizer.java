@@ -10,12 +10,20 @@ public class EmailNormalizer {
 
     private static final int MAX_LENGTH = 320;
 
+    public boolean isValidFormat(String rawEmail) {
+        if (rawEmail == null) {
+            return false;
+        }
+        String candidate = rawEmail.strip();
+        return !candidate.isEmpty() && candidate.length() <= MAX_LENGTH && isValidEmail(candidate);
+    }
+
     public String normalize(String rawEmail) {
         if (rawEmail == null) {
             throw new InvalidAccountRequestException(INVALID_MESSAGE);
         }
         String normalized = rawEmail.strip().toLowerCase(Locale.ROOT);
-        if (normalized.isEmpty() || normalized.length() > MAX_LENGTH || !isValidEmail(normalized)) {
+        if (!isValidFormat(normalized)) {
             throw new InvalidAccountRequestException(INVALID_MESSAGE);
         }
         return normalized;

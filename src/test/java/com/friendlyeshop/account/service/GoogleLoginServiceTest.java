@@ -64,7 +64,7 @@ class GoogleLoginServiceTest {
                 "sub-1", "linked@example.com", "Linked", Instant.now());
         remember(linked);
         Account emailOwner = Account.openManual(
-                "new@example.com", "hash", "Owner", "User", null, Instant.now());
+                "new@example.com", "hash", "Owner", "User", Instant.now());
         remember(emailOwner);
 
         Optional<Account> result = service.resolveAccount(
@@ -84,7 +84,7 @@ class GoogleLoginServiceTest {
     @Test
     void newGoogleSubjectLinksAndVerifiesExistingManualAccountByEmail() {
         Account manual = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, Instant.now());
+                "ada@example.com", "hash", "Ada", "Lovelace", Instant.now());
         remember(manual);
 
         Optional<Account> result = service.resolveAccount(

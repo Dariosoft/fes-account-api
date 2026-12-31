@@ -35,7 +35,6 @@ class ManualAccountMigrationTest {
         assertThat(migrated.get("email")).isEqualTo("legacy@example.com");
         assertThat(migrated.get("first_name")).isEqualTo("Ada Lovelace");
         assertThat(migrated.get("last_name")).isNull();
-        assertThat(migrated.get("phone")).isNull();
         assertThat(migrated.get("email_verified")).isEqualTo(true);
         Map<String, Object> migratedTwo = readAccount(legacyIdTwo);
         assertThat(migratedTwo.get("email")).isEqualTo("plain@example.com");
@@ -47,11 +46,13 @@ class ManualAccountMigrationTest {
         assertThat(columns).containsEntry("google_sub", "YES");
         assertThat(columns).containsEntry("first_name", "NO");
         assertThat(columns).containsEntry("email_verified", "NO");
-        assertThat(columns).containsKeys("last_name", "phone");
+        assertThat(columns).containsKey("last_name");
+        assertThat(columns).doesNotContainKey("phone");
 
         Set<String> tables = tables();
         assertThat(tables).contains(
-                "account_tokens", "email_outbox", "spring_session", "spring_session_attributes");
+                "account_tokens", "email_outbox", "spring_session", "spring_session_attributes",
+                "addresses", "shop_specs");
         assertThat(tables).doesNotContain("sessions");
         Set<String> tokenIndexes = indexNames("account_tokens");
         assertThat(tokenIndexes).anyMatch(index -> index.contains("account_tokens_account_type_idx"));
@@ -59,9 +60,9 @@ class ManualAccountMigrationTest {
         UUID manualId = UUID.randomUUID();
         try (Connection connection = connection();
                 PreparedStatement statement = connection.prepareStatement(
-                        "INSERT INTO accounts (id, email, first_name, last_name, phone, email_verified, "
+                        "INSERT INTO accounts (id, email, first_name, last_name, email_verified, "
                                 + "role, created_at, updated_at) "
-                                + "VALUES (?, 'manual@example.com', 'Manual', 'User', NULL, FALSE, "
+                                + "VALUES (?, 'manual@example.com', 'Manual', 'User', FALSE, "
                                 + "'USER', NOW(), NOW())")) {
             statement.setObject(1, manualId);
             statement.executeUpdate();
@@ -98,7 +99,7 @@ class ManualAccountMigrationTest {
     private Map<String, Object> readAccount(UUID id) throws Exception {
         try (Connection connection = connection();
                 PreparedStatement statement = connection.prepareStatement(
-                        "SELECT email, google_sub, first_name, last_name, phone, email_verified "
+                        "SELECT email, google_sub, first_name, last_name, email_verified "
                                 + "FROM accounts WHERE id = ?")) {
             statement.setObject(1, id);
             try (ResultSet resultSet = statement.executeQuery()) {
@@ -108,7 +109,6 @@ class ManualAccountMigrationTest {
                 row.put("google_sub", resultSet.getString("google_sub"));
                 row.put("first_name", resultSet.getString("first_name"));
                 row.put("last_name", resultSet.getString("last_name"));
-                row.put("phone", resultSet.getString("phone"));
                 row.put("email_verified", resultSet.getBoolean("email_verified"));
                 return row;
             }

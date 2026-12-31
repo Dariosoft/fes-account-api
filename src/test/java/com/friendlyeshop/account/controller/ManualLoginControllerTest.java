@@ -93,7 +93,7 @@ class ManualLoginControllerTest {
 
     private static Account account() {
         Account account = Account.openManual(
-                "ada@example.com", "hash", "Ada", "Lovelace", null, Instant.now());
+                "ada@example.com", "hash", "Ada", "Lovelace", Instant.now());
         account.verifyEmail(Instant.now());
         return account;
     }
